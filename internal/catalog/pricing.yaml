@@ -225,12 +225,15 @@ models:
     unit: image
     unit_price_usd: 0.042
     resolution_multipliers:
+      256x256: 0.50
       512x512: 0.65
       1024x1024: 1.00
       1536x1024: 1.45
       1024x1536: 1.45
+      1792x1024: 1.50
+      1024x1792: 1.50
       1080p: 1.45
-    aliases: ["openai/gpt-image-1", "dall-e-3"]
+    aliases: ["openai/gpt-image-1", "dall-e-3", "dall-e-2", "gpt-image-1.5"]
     tags: ["image", "flagship"]
 
   - id: fal-flux-pro
@@ -241,7 +244,10 @@ models:
     unit: image
     unit_price_usd: 0.06
     resolution_multipliers:
+      512x512: 0.75
       1024x1024: 1.00
+      1792x1024: 1.35
+      1024x1792: 1.35
       2k: 1.25
     aliases: ["flux-pro", "fal/flux"]
     tags: ["image", "photorealistic"]
@@ -254,7 +260,10 @@ models:
     unit: image
     unit_price_usd: 0.025
     resolution_multipliers:
+      512x512: 0.75
       1024x1024: 1.00
+      1792x1024: 1.25
+      1024x1792: 1.25
       1080p: 1.20
     aliases: ["wan-image"]
     tags: ["image", "cost-effective"]
@@ -277,6 +286,11 @@ models:
     modality: image
     unit: image
     unit_price_usd: 0.03
+    resolution_multipliers:
+      512x512: 0.70
+      1024x1024: 1.00
+      1792x1024: 1.50
+      1024x1792: 1.50
     local: true
     tags: ["image", "demo", "testing"]
 

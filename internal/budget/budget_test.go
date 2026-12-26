@@ -93,3 +93,28 @@ func TestPerProjectBudgetIsolation(t *testing.T) {
 		t.Fatalf("unexpected global status: %+v", stGlobal)
 	}
 }
+
+func TestCheckForProjectEnforcesAllCapsWithoutReservation(t *testing.T) {
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = st.SaveProject(&media.Project{ID: "dry-proj", Name: "Dry Project", DailyLimitUSD: 0.05, MonthlyLimitUSD: 1.0, PerJobLimitUSD: 0.04})
+	g := NewGuard(config.BudgetConfig{DailyUSD: 50.0, MonthlyUSD: 500.0, PerJobUSD: 10.0}, st)
+
+	if err := g.CheckForProject("dry-proj", 0.03, nil); err != nil {
+		t.Fatalf("expected 0.03 within limits, got %v", err)
+	}
+	if status := g.StatusForProject("dry-proj"); status.ReservedUSD != 0 {
+		t.Fatalf("CheckForProject must not hold reservation, got %.4f", status.ReservedUSD)
+	}
+
+	var be *ExceededError
+	if err := g.CheckForProject("dry-proj", 0.045, nil); !errors.As(err, &be) || be.LimitType != "per_job" {
+		t.Fatalf("expected per_job rejection, got %v", err)
+	}
+	maxCap := 0.02
+	if err := g.CheckForProject("dry-proj", 0.03, &maxCap); !errors.As(err, &be) || be.LimitType != "max_cost_usd" {
+		t.Fatalf("expected max_cost_usd rejection, got %v", err)
+	}
+}

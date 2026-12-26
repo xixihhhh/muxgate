@@ -67,6 +67,14 @@ func (a *OpenAIAdapter) submitImage(ctx context.Context, req *ProviderRequest) (
 	if req.Request.Resolution != "" {
 		payload["size"] = req.Request.Resolution
 	}
+	if req.Request.ExtraParams != nil {
+		if q, ok := req.Request.ExtraParams["quality"].(string); ok && strings.TrimSpace(q) != "" {
+			payload["quality"] = strings.TrimSpace(q)
+		}
+		if st, ok := req.Request.ExtraParams["style"].(string); ok && strings.TrimSpace(st) != "" {
+			payload["style"] = strings.TrimSpace(st)
+		}
+	}
 	headers := map[string]string{}
 	if a.apiKey != "" {
 		headers["Authorization"] = "Bearer " + a.apiKey
@@ -83,20 +91,33 @@ func (a *OpenAIAdapter) submitImage(ctx context.Context, req *ProviderRequest) (
 	if len(resp.Data) == 0 {
 		return nil, fmt.Errorf("openai images returned empty data")
 	}
-	if resp.Data[0].B64JSON != "" {
-		raw, err := base64.StdEncoding.DecodeString(resp.Data[0].B64JSON)
-		if err != nil {
-			return nil, fmt.Errorf("decode openai b64_json: %w", err)
-		}
-		return &SubmitResult{Done: true, MediaBytes: raw, ContentType: "image/png", Extension: ".png"}, nil
-	}
+	var blobs []MediaBlob
 	var urls []string
 	for _, d := range resp.Data {
+		if d.B64JSON != "" {
+			raw, err := base64.StdEncoding.DecodeString(d.B64JSON)
+			if err != nil {
+				return nil, fmt.Errorf("decode openai b64_json: %w", err)
+			}
+			blobs = append(blobs, MediaBlob{Bytes: raw, ContentType: "image/png", Extension: ".png"})
+			continue
+		}
 		if d.URL != "" {
 			urls = append(urls, d.URL)
 		}
 	}
-	return &SubmitResult{Done: true, MediaURLs: urls, ContentType: "image/png", Extension: ".png"}, nil
+	var firstBytes []byte
+	if len(blobs) > 0 {
+		firstBytes = blobs[0].Bytes
+	}
+	return &SubmitResult{
+		Done:        true,
+		MediaBytes:  firstBytes,
+		MediaBlobs:  blobs,
+		MediaURLs:   urls,
+		ContentType: "image/png",
+		Extension:   ".png",
+	}, nil
 }
 
 func (a *OpenAIAdapter) submitSpeech(ctx context.Context, req *ProviderRequest) (*SubmitResult, error) {

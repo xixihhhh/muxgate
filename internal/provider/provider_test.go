@@ -239,11 +239,19 @@ func TestAllTenProviderAdapters(t *testing.T) {
 	})
 
 	t.Run("openai_image_and_tts", func(t *testing.T) {
+		var gotQuality, gotStyle string
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch r.URL.Path {
 			case "/v1/images/generations":
+				var reqBody map[string]any
+				_ = json.NewDecoder(r.Body).Decode(&reqBody)
+				gotQuality, _ = reqBody["quality"].(string)
+				gotStyle, _ = reqBody["style"].(string)
 				_ = json.NewEncoder(w).Encode(map[string]any{
-					"data": []map[string]any{{"b64_json": base64.StdEncoding.EncodeToString([]byte("PNG-DATA"))}},
+					"data": []map[string]any{
+						{"b64_json": base64.StdEncoding.EncodeToString([]byte("PNG-DATA-1"))},
+						{"b64_json": base64.StdEncoding.EncodeToString([]byte("PNG-DATA-2"))},
+					},
 				})
 			case "/v1/audio/speech":
 				w.Header().Set("Content-Type", "audio/mpeg")
@@ -252,9 +260,20 @@ func TestAllTenProviderAdapters(t *testing.T) {
 		}))
 		defer srv.Close()
 		a := NewOpenAI(config.ProviderEntry{APIKey: "sk-test", BaseURL: srv.URL}, srv.Client())
-		imgRes, err := a.Submit(ctx, &ProviderRequest{Model: catalog.ModelSpec{UpstreamModel: "gpt-image-1", Modality: media.ModalityImage}, Request: media.JobRequest{Prompt: "studio lamp"}})
-		if err != nil || !imgRes.Done || string(imgRes.MediaBytes) != "PNG-DATA" {
+		imgRes, err := a.Submit(ctx, &ProviderRequest{
+			Model: catalog.ModelSpec{UpstreamModel: "gpt-image-1", Modality: media.ModalityImage},
+			Request: media.JobRequest{
+				Prompt:      "studio lamp",
+				Count:       2,
+				Resolution:  "1024x1024",
+				ExtraParams: map[string]any{"quality": "hd", "style": "vivid"},
+			},
+		})
+		if err != nil || !imgRes.Done || string(imgRes.MediaBytes) != "PNG-DATA-1" || len(imgRes.MediaBlobs) != 2 || string(imgRes.MediaBlobs[1].Bytes) != "PNG-DATA-2" {
 			t.Fatalf("openai image: %v %+v", err, imgRes)
+		}
+		if gotQuality != "hd" || gotStyle != "vivid" {
+			t.Fatalf("expected quality=hd style=vivid forwarded, got quality=%q style=%q", gotQuality, gotStyle)
 		}
 		audRes, err := a.Submit(ctx, &ProviderRequest{Model: catalog.ModelSpec{UpstreamModel: "tts-1", Modality: media.ModalityAudio}, Request: media.JobRequest{Prompt: "hello"}})
 		if err != nil || !audRes.Done || string(audRes.MediaBytes) != "MP3-BYTES" {

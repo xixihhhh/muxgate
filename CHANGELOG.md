@@ -6,10 +6,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-### Security & Maintenance
-- Added `.github/workflows/security.yml` running `go vet ./...` and `govulncheck ./...` on push, pull requests, and weekly schedule alongside Dependabot (`gomod`, `github-actions`, `docker`).
-- Verified `go vet ./...`, `go test -race ./...`, and `go.mod` cleanliness.
-- Added `CHANGELOG.md` and branded `docs/404.html`.
+## [0.3.0] - 2026-12-26
+
+### Added
+- **Drop-In OpenAI-Compatible Media Proxy (`POST /v1/images/generations`)**:
+  - 1-line `baseURL` drop-in support for the official OpenAI SDK (TypeScript & Python), LangChain, and Vercel AI SDK.
+  - Full payload support and strict validation for `model` (including aliases `dall-e-3`, `dall-e-2`, `gpt-image-1.5`), `prompt`, `size` (`1024x1024`, `1792x1024`, `1024x1792`, `1536x1024`, `512x512`, `256x256`, `auto`, `720p`/`1080p`/`2k`/`4k` mapped to dimensions & aspect ratio), `n` (`1..10`), `response_format` (`url` | `b64_json`), `quality`, `style`, and `user` (fallback project tenant alongside `Authorization: Bearer <project_key>`, `X-MuxGate-Project`, `?project=`, and `project_id`).
+  - Spec-compliant OpenAI JSON responses (`created`, `data[].url` / `data[].b64_json`, `data[].revised_prompt`) with telemetry headers `X-MuxGate-Cache: HIT|MISS`, `X-MuxGate-Job-Id`, `X-MuxGate-Cost-USD`, `X-MuxGate-Saved-USD`, `X-MuxGate-Project`, `X-MuxGate-Model`, `X-MuxGate-Provider`, and `X-MuxGate-Asset-Id`.
+  - Cross-format SHA-256 caching (`url` and `b64_json` share the exact same vaulted PNG bytes) and canonical alias cache keys across `Engine` and `Batch`.
+  - Native multi-image (`n > 1`) generation across `dry-run`, `mock-image`, and `live` OpenAI/Fal/Wan providers with per-index deterministic PNGs persisted in the Auto-Mirror Vault.
+  - OpenAI-formatted error JSON (`{ "error": { "message", "type", "param", "code" } }`) across validation (`400`), auth (`401`/`403`), hard USD budget breaches (`402`/`429`), cache-only misses (`404`), upstream failures (`502`), and timeouts (`504`).
+  - Prometheus `muxgate_openai_image_requests_total{outcome="hit|miss|error"}` counters exposed on `/metrics`.
+  - Full OpenAPI 3.1 request/response/header/error schemas for `POST /v1/images/generations` in `docs/openapi.yaml` and embedded `/openapi.yaml`.
+- **Dry-Run Project Budget Enforcement**: `budget.Guard.CheckForProject` enforces `per_job_limit_usd`, `daily_limit_usd`, `monthly_limit_usd`, and `max_cost_usd` in `dry-run` mode without charging live spend.
+- **Security & Maintenance**:
+  - Added `.github/workflows/security.yml` running `go vet ./...` and `govulncheck ./...` on push, pull requests, and weekly schedule alongside Dependabot (`gomod`, `github-actions`, `docker`).
+  - Added `CHANGELOG.md` and branded `docs/404.html`.
+
+### Fixed
+- **Concurrent Asset Vault Writes**: Replaced fixed `<id>.tmp` temp paths in `Vault.StoreBytes` and `Vault.StoreUpload` with unique `os.CreateTemp` atomic renames so concurrent identical asset writes never collide under `-race`.
+- **CORS Header Exposure**: Added `Access-Control-Expose-Headers` for `X-MuxGate-*` telemetry headers so browser clients can inspect cache hit/miss and cost headers.
 
 ## [0.2.0] - 2026-12-26
 
@@ -34,7 +50,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - SHA-256 request deduplication cache preventing double-billed retries, pre-flight USD cost estimator, automatic provider fallback chains, local asset mirroring, embedded web dashboard, and native stdio MCP server.
 - Cross-platform static release binaries (`linux`/`darwin`/`windows`) and `<20MB` multi-stage Docker image.
 
-[Unreleased]: https://github.com/xixihhhh/muxgate/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/xixihhhh/muxgate/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/xixihhhh/muxgate/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/xixihhhh/muxgate/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/xixihhhh/muxgate/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/xixihhhh/muxgate/releases/tag/v0.1.0

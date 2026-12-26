@@ -4,9 +4,9 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>muxgate — Open-Source Async Multimodal Media Gateway</title>
-<meta name="description" content="One local gateway for AI video, image & audio models (Seedance, Kling, Wan, MiniMax, Veo, Fal, Replicate, OpenAI, ComfyUI). Single 8.2MB Go binary with SHA-256 cache, shot-manifest.json batch engine, HMAC webhooks, multi-project quotas, Asset Vault, live SSE, OpenAPI 3.1, zero-dep TS/Python SDKs & 10-tool stdio MCP." />
+<meta name="description" content="One local gateway for AI video, image & audio models (Seedance, Kling, Wan, MiniMax, Veo, Fal, Replicate, OpenAI, ComfyUI). Single 8.2MB Go binary with drop-in OpenAI /v1/images/generations proxy, SHA-256 cache, shot-manifest.json batch engine, HMAC webhooks, multi-project quotas, Asset Vault, live SSE, OpenAPI 3.1, zero-dep TS/Python SDKs & 10-tool stdio MCP." />
 <meta property="og:title" content="muxgate — One Local Gateway for AI Video, Image & Audio" />
-<meta property="og:description" content="Stop double-billing retried video jobs and chasing expired vendor CDN URLs. Single 8.2MB Go binary with SHA-256 cache, shot-manifest.json batch matrix, HMAC webhooks, multi-project quotas, live SSE & 10-tool stdio MCP." />
+<meta property="og:description" content="Drop-in OpenAI /v1/images/generations proxy + stop double-billing retried video jobs and chasing expired CDN links. Single 8.2MB Go binary with SHA-256 cache, shot-manifest.json batch matrix, HMAC webhooks, multi-project quotas, live SSE & 10-tool stdio MCP." />
 <meta property="og:image" content="https://xixihhhh.github.io/muxgate/assets/social-preview.png" />
 <meta property="og:url" content="https://xixihhhh.github.io/muxgate/" />
 <meta name="twitter:card" content="summary_large_image" />
@@ -399,11 +399,11 @@
       <div class="hero-main">
         <div class="eyebrow"><span class="dot-sig"></span>Single 8.2MB Go Binary · MIT · 10-Tool Native MCP · OpenAPI 3.1</div>
         <h1>One local gateway for AI <span class="signal">video</span>, image &amp; audio.</h1>
-        <p class="hero-sub">Stop double-billing retried Seedance, Kling, Wan, Veo, and Fal jobs or losing assets to expired CDN links. SHA-256 cache, <code>shot-manifest.json</code> batch matrix engine, HMAC-SHA256 webhooks, multi-project quotas, Asset Vault, and live SSE in one zero-dependency binary.</p>
+        <p class="hero-sub">Drop-in OpenAI-compatible <code>/v1/images/generations</code> proxy (1-line <code>baseURL</code> swap) plus async video &amp; audio routing for Seedance, Kling, Wan, Veo, and Fal. SHA-256 cache, <code>shot-manifest.json</code> batch matrix engine, HMAC-SHA256 webhooks, multi-project quotas, Asset Vault, and live SSE in one zero-dependency binary.</p>
         <div class="hero-actions">
           <a class="btn btn-solid" href="#quickstart">Start in 10 Seconds</a>
           <a class="btn" href="#calculator">Savings Calculator</a>
-          <a class="btn" href="https://github.com/xixihhhh/muxgate/releases/latest">Releases v0.2.0</a>
+          <a class="btn" href="https://github.com/xixihhhh/muxgate/releases/latest">Releases v0.3.0</a>
         </div>
         <div class="cmd-bar">
           <code><span class="prompt-sym">$</span>brew install xixihhhh/tap/muxgate &amp;&amp; muxgate serve --mode dry-run</code>
@@ -412,10 +412,10 @@
       </div>
 
       <aside class="hero-spec">
-        <div class="spec-hdr"><span>Hardware Spec</span><span>v0.2.0</span></div>
+        <div class="spec-hdr"><span>Hardware Spec</span><span>v0.3.0</span></div>
         <div class="spec-list">
           <div class="spec-row"><span class="spec-k">Static Binary</span><span class="spec-v">8.2 MB (CGO=0)</span></div>
-          <div class="spec-row"><span class="spec-k">Docker Scratch</span><span class="spec-v">&lt; 10 MB</span></div>
+          <div class="spec-row"><span class="spec-k">OpenAI Proxy</span><span class="spec-v">1-Line baseURL</span></div>
           <div class="spec-row"><span class="spec-k">Cache Hit</span><span class="spec-v em">&lt; 5 ms · $0.00</span></div>
           <div class="spec-row"><span class="spec-k">Batch Matrix</span><span class="spec-v">1–16 Workers</span></div>
           <div class="spec-row"><span class="spec-k">Native MCP</span><span class="spec-v">10 Guarded Tools</span></div>
@@ -543,7 +543,8 @@
     </div>
     <div class="code-bar">
       <div class="tabs">
-        <button class="ctab active" onclick="showTab('cli', this)">Quick Start</button>
+        <button class="ctab active" onclick="showTab('openai', this)">OpenAI Drop-In</button>
+        <button class="ctab" onclick="showTab('cli', this)">Quick Start</button>
         <button class="ctab" onclick="showTab('batch', this)">Batch Manifest</button>
         <button class="ctab" onclick="showTab('mcp', this)">10-Tool MCP</button>
         <button class="ctab" onclick="showTab('sdk', this)">TS / Python SDK</button>
@@ -578,7 +579,7 @@
   </section>
 
   <footer>
-    <span>MIT LICENSE · MUXGATE v0.2.0 · BUILT IN GO · OPENAPI 3.1</span>
+    <span>MIT LICENSE · MUXGATE v0.3.0 · BUILT IN GO · OPENAPI 3.1</span>
     <span><a href="https://github.com/xixihhhh/muxgate">github.com/xixihhhh/muxgate</a> · <a href="./openapi.yaml">openapi.yaml</a> · <a href="https://github.com/xixihhhh">xixihhhh</a></span>
   </footer>
 </div>
@@ -648,6 +649,28 @@ function recalc() {
 }
 
 const SNIPPETS = {
+  openai: `// 1-line baseURL swap for OpenAI SDK, Vercel AI SDK, or LangChain
+// -> SHA-256 cache (X-MuxGate-Cache: HIT/MISS), Auto-Mirror Vault, project budget guard & /metrics!
+import OpenAI from "openai";
+
+const openai = new OpenAI({
+  baseURL: "http://127.0.0.1:8787/v1",
+  apiKey: process.env.MUXGATE_PROJECT_KEY ?? "muxgate",
+  defaultHeaders: { "X-MuxGate-Project": "studio-tokyo" },
+});
+
+const res = await openai.images.generate({
+  model: "gpt-image-1", // or "dall-e-3", "fal-flux-pro", "wan-image-2.5", "mock-image"
+  prompt: "Minimalist brushed titanium espresso machine",
+  size: "1792x1024",
+  n: 2,
+  response_format: "url", // or "b64_json" (both share the exact same vaulted SHA-256 cache!)
+});
+
+// Python SDK / LangChain:
+// client = OpenAI(base_url="http://127.0.0.1:8787/v1", api_key="muxgate")
+// Vercel AI SDK:
+// const muxgate = createOpenAI({ baseURL: "http://127.0.0.1:8787/v1", apiKey: "muxgate" });`,
   cli: `# Homebrew (macOS / Linux)
 brew install xixihhhh/tap/muxgate
 
@@ -699,7 +722,7 @@ const batch = await mg.submitManifestBatch({ manifest, model: "seedance-2.5", co
 # mg = MuxGateClient("http://127.0.0.1:8787", project_id="studio-tokyo")
 # stats = mg.get_provider_stats()`
 };
-let activeKey = 'cli';
+let activeKey = 'openai';
 function showTab(k, btn) {
   activeKey = k;
   document.getElementById('code-view').textContent = SNIPPETS[k];
@@ -718,7 +741,7 @@ function copyInstall(btn) {
   setTimeout(() => { btn.textContent = 'Copy'; }, 1400);
 }
 recalc();
-showTab('cli');
+showTab('openai');
 </script>
 </body>
 </html>

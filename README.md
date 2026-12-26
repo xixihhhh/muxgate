@@ -27,6 +27,8 @@
   &nbsp;·&nbsp;
   <a href="#10-second-quick-start">Quick Start</a>
   &nbsp;·&nbsp;
+  <a href="#drop-in-openai-compatible-media-proxy">OpenAI Drop-In</a>
+  &nbsp;·&nbsp;
   <a href="#built-in-native-mcp-server">MCP (10 Tools)</a>
   &nbsp;·&nbsp;
   <a href="#zero-dep-typescript--python-sdks">TS / Python SDKs</a>
@@ -44,16 +46,23 @@ Text LLM gateways (`LiteLLM`, `New-API`) were built for synchronous token stream
 4. **Burning live money in dev & CI**: Testing a video/image/TTS pipeline without VCR cassettes or deterministic dry-run outputs costs real cash on every CI commit.
 5. **Runaway agent loops & multi-tenant overruns**: One unguarded coding agent loop or unisolated project calling a flagship video model can drain $200 in 10 minutes.
 
-**MuxGate v0.2.0 solves all of this in a single ~8.2 MB static Go binary (`CGO_ENABLED=0`, `<20MB` scratch Docker image, zero external DB, zero Node/Python runtime).**
+**MuxGate v0.3.0 solves all of this in a single ~8.2 MB static Go binary (`CGO_ENABLED=0`, `<20MB` scratch Docker image, zero external DB, zero Node/Python runtime).**
 
 <p align="center">
-  <img src="./docs/assets/demo.gif" alt="MuxGate v0.2.0 4-Tab Broadcast Media Routing Console live walkthrough — Jobs & Live SSE cache hit savings, live shot-manifest.json Batch run, Asset Vault & Telemetry/Webhooks" width="100%" />
+  <img src="./docs/assets/demo.gif" alt="MuxGate v0.3.0 4-Tab Broadcast Media Routing Console live walkthrough — Jobs & Live SSE cache hit savings, live shot-manifest.json Batch run, Asset Vault & Telemetry/Webhooks" width="100%" />
 </p>
 <p align="center"><sub>Live interactive walkthrough of <code>muxgate serve --mode dry-run</code> across all 4 tabs: Jobs &amp; Live SSE (<code>$saved</code> cache hits) → Batch &amp; Manifest live run → Asset Vault → Telemetry &amp; HMAC Webhooks. (<a href="./docs/assets/dashboard.png">Static high-res capture</a>)</sub></p>
 
 ---
 
-## What's New in v0.2.0
+## What's New in v0.3.0
+
+- **Drop-In OpenAI-Compatible Media Proxy (`POST /v1/images/generations`)**: Swap a single `baseURL` line in the official **OpenAI SDK** (TypeScript / Python), **LangChain**, or **Vercel AI SDK** to route image generation through MuxGate's **SHA-256 cache**, **Auto-Mirror Asset Vault**, **per-project USD budget guard**, and **Prometheus `/metrics`** with zero code rewrites.
+- **Full OpenAI Images Spec Parity**: Supports `model` (including `gpt-image-1`, `dall-e-3`, `dall-e-2`, `fal-flux-pro`, `wan-image-2.5`, `mock-image`), `prompt`, `size` (`1024x1024`, `1792x1024`, `1024x1792`, `512x512`, `auto`, etc. parsed to dimensions & aspect ratio), `n` (`1..10` multi-image outputs with per-index deterministic Vault assets), `response_format` (`url` | `b64_json` sharing the same vaulted SHA-256 cache), `quality`, `style`, `user` (fallback project tenant), and `X-MuxGate-Cache: HIT|MISS`, `X-MuxGate-Job-Id`, `X-MuxGate-Cost-USD`, `X-MuxGate-Saved-USD` headers.
+- **Spec-Compliant OpenAI Error JSON & Project Guardrails**: Validation (`400`), auth (`401`/`403`), hard USD budget breaches (`402` / `429` with `type: "insufficient_quota"`), and upstream failures (`502`) all return standard OpenAI `{ "error": { "message", "type", "param", "code" } }` JSON; project caps are enforced in both `live` and `dry-run` modes, and dry-run produces real valid PNG bytes so `b64_json` and Vault mirroring work end-to-end with zero API keys.
+- **Prometheus Proxy Metrics & Atomic Vault Concurrency**: New `muxgate_openai_image_requests_total{outcome="hit|miss|error"}` counters alongside core spend/cache/rejection metrics, plus lock-free unique temp-file atomic commits in the Asset Vault verified under `go test -race`.
+
+### Included from v0.2.0
 
 - **Batch & `shot-manifest.json` v1.0 Matrix Engine**: Ingest `shot-manifest.json` v1.0 directly via `POST /v1/media/batches/from-manifest` (or generic `POST /v1/media/batches`) with bounded worker concurrency (`1..16`), per-batch hard `max_cost_usd` breaker, in-batch singleflight cache dedup, provider fallback, and exportable resolved `shot-manifest.json` pointing to durable `/assets/...` URIs.
 - **HMAC-SHA256 Async Webhook Dispatcher**: Per-job, per-batch, per-project, or global `webhook_url` + `webhook_secret`, signing payloads with `X-MuxGate-Signature-256: sha256=<hex>` & `X-MuxGate-Event`, 3-attempt exponential retry, and a queryable `GET /v1/webhooks/deliveries` ledger.
@@ -65,16 +74,113 @@ Text LLM gateways (`LiteLLM`, `New-API`) were built for synchronous token stream
 
 ---
 
+## Drop-In OpenAI-Compatible Media Proxy
+
+Point any existing OpenAI Images client at MuxGate with **one `baseURL` change** — immediately gaining `<5ms` SHA-256 cache hits (`X-MuxGate-Cache: HIT`), permanent local/S3 Vault URLs, valid `b64_json` PNG payloads, per-project hard USD caps (`X-MuxGate-Project`, project Bearer key, or `user`), and Prometheus `/metrics`:
+
+### OpenAI TypeScript / JavaScript SDK
+
+```ts
+import OpenAI from "openai";
+
+const openai = new OpenAI({
+  baseURL: "http://127.0.0.1:8787/v1", // 1-line swap -> SHA-256 cache + Vault + budget guard
+  apiKey: process.env.MUXGATE_PROJECT_KEY ?? "muxgate",
+  defaultHeaders: { "X-MuxGate-Project": "studio-tokyo" },
+});
+
+const img = await openai.images.generate({
+  model: "gpt-image-1", // or "dall-e-3", "fal-flux-pro", "wan-image-2.5", "mock-image"
+  prompt: "Minimalist brushed titanium espresso machine on obsidian plinth",
+  size: "1792x1024",
+  n: 2,
+  response_format: "url", // or "b64_json" (shares the exact same SHA-256 cache!)
+});
+console.log(img.data[0].url); // permanent http://127.0.0.1:8787/assets/<hash>.png
+```
+
+### OpenAI Python SDK & LangChain
+
+```python
+from openai import OpenAI
+
+client = OpenAI(
+    base_url="http://127.0.0.1:8787/v1",  # 1-line swap
+    api_key="muxgate",
+)
+res = client.images.generate(
+    model="dall-e-3",
+    prompt="Neon rain on wet Tokyo asphalt, anamorphic lens",
+    size="1024x1024",
+    quality="hd",
+    response_format="b64_json",
+    user="studio-tokyo",  # fallback MuxGate project tenant for budget quotas
+)
+```
+
+```python
+# LangChain (langchain-community / langchain-openai)
+from langchain_community.utilities.dalle_image_generator import DallEAPIWrapper
+
+dalle = DallEAPIWrapper(
+    model="dall-e-3",
+    size="1024x1024",
+    openai_api_base="http://127.0.0.1:8787/v1",  # 1-line swap
+    openai_api_key="muxgate",
+)
+image_url = dalle.run("Minimalist studio ceramic mug")
+```
+
+### Vercel AI SDK (`@ai-sdk/openai`)
+
+```ts
+import { createOpenAI } from "@ai-sdk/openai";
+import { experimental_generateImage as generateImage } from "ai";
+
+const muxgate = createOpenAI({
+  baseURL: "http://127.0.0.1:8787/v1", // 1-line swap
+  apiKey: "muxgate",
+  headers: { "X-MuxGate-Project": "web-app" },
+});
+
+const { image } = await generateImage({
+  model: muxgate.image("gpt-image-1"),
+  prompt: "Editorial broadcast studio console in obsidian graphite",
+  size: "1024x1024",
+});
+```
+
+### Verify Cache `MISS` → `HIT` & `b64_json` with `curl` (Zero API Keys)
+
+```bash
+muxgate serve --mode dry-run
+
+# 1st call -> X-MuxGate-Cache: MISS (generates real valid PNG & mirrors to Vault)
+curl -i -s -X POST http://127.0.0.1:8787/v1/images/generations \
+  -H "Content-Type: application/json" \
+  -H "X-MuxGate-Project: studio-tokyo" \
+  -d '{"model":"gpt-image-1","prompt":"Minimal ceramic mug","size":"1024x1024","n":2}'
+
+# 2nd identical call requesting b64_json -> X-MuxGate-Cache: HIT ($0.00, reads vaulted PNGs!)
+curl -i -s -X POST http://127.0.0.1:8787/v1/images/generations \
+  -H "Content-Type: application/json" \
+  -H "X-MuxGate-Project: studio-tokyo" \
+  -d '{"model":"gpt-image-1","prompt":"Minimal ceramic mug","size":"1024x1024","n":2,"response_format":"b64_json"}'
+```
+
+---
+
 ## MuxGate vs Alternatives
 
-| Capability | **MuxGate v0.2.0** | LiteLLM | New-API / One-API | Raw Vendor SDKs |
+| Capability | **MuxGate v0.3.0** | LiteLLM | New-API / One-API | Raw Vendor SDKs |
 | :--- | :---: | :---: | :---: | :---: |
 | Single static binary (~8.2 MB, zero DB server) | **Yes** | No (Python + DB) | Go + MySQL/PG | No |
+| **Drop-In OpenAI `/v1/images/generations` Proxy (`url` & `b64_json`, `n`, `X-MuxGate-Cache`)** | **Yes (1-line `baseURL`)** | Partial | Partial | OpenAI only |
 | Unified Async Job + **Batch / `shot-manifest.json` v1.0 Matrix Engine** | **Yes (1..16 workers)** | Partial | No | Per-vendor |
 | **SHA-256 Content-Addressed Deduplication Cache + `saved_usd` Ledger** | **Yes (<5ms)** | Text Redis only | No | No |
 | **Auto-Mirror Asset Vault + `asset_<sha256>` Reference Uploads** | **Yes (Local + S3 SigV4)** | No | No | No |
 | **HMAC-SHA256 Webhooks (3x Retry) + Live SSE (`/v1/events`) + P50/P95 Stats** | **Yes** | Partial | No | Per-vendor |
-| **Multi-Project Tenants + Hard USD Budget Circuit Breaker** | **Yes (HTTP 402)** | Soft / async | User quotas | No |
+| **Multi-Project Tenants + Hard USD Budget Circuit Breaker** | **Yes (HTTP 402/429)** | Soft / async | User quotas | No |
 | **VCR Cassette Record/Replay & Deterministic Valid MP4/PNG/WAV Dry-Run** | **Yes** | No | No | No |
 | **Built-in Native Stdio MCP Server (`muxgate mcp`)** | **Yes (10 tools)** | Separate | No | No |
 | Embedded 4-Tab Studio Console + OpenAPI 3.1 + Zero-Dep TS/Python SDKs | **Yes** | Separate UI | Yes | No |
@@ -85,13 +191,13 @@ Text LLM gateways (`LiteLLM`, `New-API`) were built for synchronous token stream
 
 ```mermaid
 flowchart LR
-    Client["Apps / TS & Python SDKs / OpenAI SDK<br/>ClipForge · HotClip · Dramake · CutBridge"] --> HTTP["MuxGate HTTP + SSE API<br/>/v1/media/jobs · /v1/media/batches · /v1/assets/upload · /v1/events"]
+    Client["Apps / OpenAI SDK / LangChain / Vercel AI SDK<br/>TS & Python SDKs · ClipForge · HotClip · Dramake · CutBridge"] --> HTTP["MuxGate HTTP + SSE API<br/>/v1/images/generations · /v1/media/jobs · /v1/media/batches · /v1/events"]
     Agent["Claude Code / Codex / Cursor"] --> MCP["Native Stdio MCP<br/>muxgate mcp (10 guarded tools)"]
 
     HTTP --> Engine
     MCP --> Engine
 
-    subgraph Engine["MuxGate v0.2.0 Core Engine (Single Go Binary)"]
+    subgraph Engine["MuxGate v0.3.0 Core Engine (Single Go Binary)"]
         Tenant["1. Auth & Project Tenant<br/>Bearer Key · X-MuxGate-Project"]
         Cache["2. SHA-256 Content-Addressed Cache<br/>&lt;5ms hit · asset_&lt;sha256&gt; refs · +saved_usd"]
         Budget["3. Hard USD Circuit Breaker<br/>Per-Project Daily / Monthly / Per-Job / Batch Cap"]
@@ -165,7 +271,7 @@ curl -s http://127.0.0.1:8787/v1/providers/stats
 
 ## Zero-Dep TypeScript & Python SDKs
 
-Both SDKs ship right in this repo with **zero third-party dependencies**, full `v0.2.0` API coverage, live SSE streaming, and constant-time HMAC-SHA256 webhook verification:
+Both SDKs ship right in this repo with **zero third-party dependencies**, full `v0.3.0` API coverage, live SSE streaming, and constant-time HMAC-SHA256 webhook verification:
 
 - **TypeScript (`sdk/ts/muxgate.ts`)** — standard Fetch + Web Crypto (Node 20+/24+, Deno, Bun, browsers):
   ```ts
@@ -262,7 +368,7 @@ Full OpenAPI 3.1 schema: [`docs/openapi.yaml`](./docs/openapi.yaml) (also served
 | `POST /v1/projects` · `GET /v1/projects` · `GET /v1/budget` | Multi-project tenants, Bearer keys, isolated daily/monthly USD caps & cache-savings ledgers |
 | `GET /v1/events` · `GET /v1/providers/stats` · `GET /v1/webhooks/deliveries` | Real-time SSE stream, per-provider P50/P95 telemetry & HMAC-SHA256 webhook delivery ledger |
 | `POST /v1/media/estimate` · `GET /v1/models` · `GET /v1/providers` | Pre-flight cost estimation, model catalog & fallback route inspection |
-| `POST /v1/videos/generations` · `POST /v1/images/generations` · `POST /v1/audio/speech` | OpenAI-compatible multimodal drop-in routes |
+| `POST /v1/images/generations` · `POST /v1/videos/generations` · `POST /v1/audio/speech` | Drop-in OpenAI-compatible proxy (`url` & `b64_json`, `n`, `size`, `quality`, `style`, `X-MuxGate-Cache` & OpenAI error JSON) |
 | `GET /openapi.yaml` · `GET /healthz` · `GET /metrics` · `GET /` | OpenAPI 3.1 spec, liveness probe, Prometheus exposition metrics & embedded 4-Tab Console |
 
 ---

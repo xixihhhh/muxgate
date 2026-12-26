@@ -19,8 +19,8 @@
         "authentication": "ON_INSTALL"
       },
       "category": "Media",
-      "description": "Single-binary async multimodal media gateway (Seedance, Kling, Wan, MiniMax, Veo, Fal, Replicate, OpenAI, ComfyUI) with SHA-256 cache, shot-manifest.json batch engine, HMAC webhooks, multi-project quotas, Asset Vault, live SSE, and native 10-tool MCP server.",
-      "version": "0.2.0",
+      "description": "Single-binary async multimodal media gateway (Seedance, Kling, Wan, MiniMax, Veo, Fal, Replicate, OpenAI, ComfyUI) with drop-in OpenAI-compatible /v1/images/generations proxy, SHA-256 cache, shot-manifest.json batch engine, HMAC webhooks, multi-project quotas, Asset Vault, live SSE, and native 10-tool MCP server.",
+      "version": "0.3.0",
       "skills": [
         "./skills/muxgate"
       ],

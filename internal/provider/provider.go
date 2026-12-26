@@ -27,8 +27,15 @@ type ProviderRequest struct {
 	Request        media.JobRequest
 }
 
+// MediaBlob holds an inline binary artifact returned by a provider (e.g. OpenAI b64_json or Mock n > 1).
+type MediaBlob struct {
+	Bytes       []byte
+	ContentType string
+	Extension   string
+}
+
 // SubmitResult represents the immediate output of Provider.Submit.
-// Synchronous adapters (e.g. OpenAI Images/TTS) set Done=true and return MediaBytes or MediaURLs directly.
+// Synchronous adapters (e.g. OpenAI Images/TTS) set Done=true and return MediaBytes/MediaBlobs or MediaURLs directly.
 // Async adapters return Done=false and a TaskID (and optional PollURL) for subsequent polling.
 type SubmitResult struct {
 	TaskID          string
@@ -37,6 +44,7 @@ type SubmitResult struct {
 	Done            bool
 	MediaURLs       []string
 	MediaBytes      []byte
+	MediaBlobs      []MediaBlob
 	ContentType     string
 	Extension       string
 	DownloadHeaders map[string]string
@@ -47,6 +55,7 @@ type PollResult struct {
 	State           media.JobStatus // running | succeeded | failed | cancelled
 	MediaURLs       []string
 	MediaBytes      []byte
+	MediaBlobs      []MediaBlob
 	ContentType     string
 	Extension       string
 	DownloadHeaders map[string]string

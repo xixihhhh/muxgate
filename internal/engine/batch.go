@@ -272,6 +272,7 @@ func (e *Engine) runBatch(batch *media.Batch, reqs []media.JobRequest, whURL, wh
 				var itemEst float64
 				if spec, ok := e.catalog.Resolve(jr.Model); ok {
 					jrCopy := jr
+					jrCopy.Model = spec.ID
 					if jrCopy.Modality == "" {
 						jrCopy.Modality = spec.Modality
 					}

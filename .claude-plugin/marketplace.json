@@ -8,8 +8,8 @@
     {
       "name": "muxgate",
       "source": "./skills",
-      "description": "Open-source single-binary async multimodal media gateway for Seedance, Kling, Wan, MiniMax, Veo, Fal, Replicate, OpenAI & ComfyUI — with SHA-256 deduplication cache, shot-manifest.json v1.0 batch engine, HMAC-SHA256 webhooks, multi-project quotas, content-addressed Asset Vault, live SSE, OpenAPI 3.1, zero-dep TS/Python SDKs, 4-tab console, and native 10-tool stdio MCP server.",
-      "version": "0.2.0",
+      "description": "Open-source single-binary async multimodal media gateway for Seedance, Kling, Wan, MiniMax, Veo, Fal, Replicate, OpenAI & ComfyUI — with drop-in OpenAI-compatible /v1/images/generations proxy, SHA-256 deduplication cache, shot-manifest.json v1.0 batch engine, HMAC-SHA256 webhooks, multi-project quotas, content-addressed Asset Vault, live SSE, OpenAPI 3.1, zero-dep TS/Python SDKs, 4-tab console, and native 10-tool stdio MCP server.",
+      "version": "0.3.0",
       "author": { "name": "xixihhhh" },
       "homepage": "https://github.com/xixihhhh/muxgate",
       "license": "MIT",

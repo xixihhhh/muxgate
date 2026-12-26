@@ -99,6 +99,12 @@ func (s *Server) handleMetrics(w http.ResponseWriter, _ *http.Request) {
 		}
 	}
 
+	b.WriteString("# HELP muxgate_openai_image_requests_total OpenAI-compatible /v1/images/generations proxy requests by outcome.\n")
+	b.WriteString("# TYPE muxgate_openai_image_requests_total counter\n")
+	fmt.Fprintf(&b, "muxgate_openai_image_requests_total{outcome=\"hit\"} %d\n", s.openaiImageHits.Load())
+	fmt.Fprintf(&b, "muxgate_openai_image_requests_total{outcome=\"miss\"} %d\n", s.openaiImageMisses.Load())
+	fmt.Fprintf(&b, "muxgate_openai_image_requests_total{outcome=\"error\"} %d\n", s.openaiImageErrors.Load())
+
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write([]byte(b.String()))

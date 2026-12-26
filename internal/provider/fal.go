@@ -45,6 +45,18 @@ func (a *FalAdapter) Submit(ctx context.Context, req *ProviderRequest) (*SubmitR
 	if req.Request.InputImageURL != "" {
 		payload["image_url"] = req.Request.InputImageURL
 	}
+	if req.Model.Modality == media.ModalityImage {
+		if req.Request.Count > 1 {
+			payload["num_images"] = req.Request.Count
+		}
+		if req.Request.ExtraParams != nil {
+			w, hasW := req.Request.ExtraParams["width"]
+			h, hasH := req.Request.ExtraParams["height"]
+			if hasW && hasH {
+				payload["image_size"] = map[string]any{"width": w, "height": h}
+			}
+		}
+	}
 	headers := map[string]string{"Authorization": "Key " + a.apiKey}
 	url := fmt.Sprintf("%s/%s", a.baseURL, strings.TrimLeft(req.Model.UpstreamModel, "/"))
 	var resp struct {

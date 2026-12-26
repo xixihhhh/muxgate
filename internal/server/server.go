@@ -13,6 +13,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/xixihhhh/muxgate/internal/budget"
@@ -34,8 +35,11 @@ const ctxProjectKey ctxKey = "muxgate_project_id"
 // Multi-Project Quotas, Asset Vault Upload/Purge, HMAC Webhooks, Live SSE Stream, OpenAPI 3.1,
 // OpenAI-compatible routes, Prometheus metrics, and the embedded 4-Tab Web Dashboard.
 type Server struct {
-	engine *engine.Engine
-	mux    *http.ServeMux
+	engine            *engine.Engine
+	mux               *http.ServeMux
+	openaiImageHits   atomic.Int64
+	openaiImageMisses atomic.Int64
+	openaiImageErrors atomic.Int64
 }
 
 func New(eng *engine.Engine) *Server {
@@ -825,62 +829,6 @@ func (s *Server) handleOpenAIVideo(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// OpenAI-compatible POST /v1/images/generations
-func (s *Server) handleOpenAIImage(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Model      string   `json:"model"`
-		Prompt     string   `json:"prompt"`
-		N          int      `json:"n"`
-		Size       string   `json:"size"`
-		Seed       *int64   `json:"seed"`
-		MaxCostUSD *float64 `json:"max_cost_usd"`
-		Cache      string   `json:"cache"`
-	}
-	if err := decodeJSON(r, &body); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_request", err.Error())
-		return
-	}
-	job, err := s.engine.Submit(r.Context(), media.JobRequest{
-		Model:          body.Model,
-		Modality:       media.ModalityImage,
-		Prompt:         body.Prompt,
-		Count:          body.N,
-		Resolution:     body.Size,
-		Seed:           body.Seed,
-		MaxCostUSD:     body.MaxCostUSD,
-		Cache:          media.CachePolicy(body.Cache),
-		ProjectID:      s.requestProjectID(r, ""),
-		IdempotencyKey: strings.TrimSpace(r.Header.Get("Idempotency-Key")),
-		Wait:           true,
-	})
-	if err != nil {
-		s.writeEngineError(w, err)
-		return
-	}
-	if job.Status == media.StatusFailed {
-		writeError(w, http.StatusBadGateway, "generation_failed", job.Error)
-		return
-	}
-	data := make([]map[string]any, 0, len(job.Assets))
-	for _, a := range job.Assets {
-		data = append(data, map[string]any{
-			"url":      a.URL,
-			"asset_id": a.ID,
-			"sha256":   a.SHA256,
-		})
-	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"created":    job.CreatedAt.Unix(),
-		"job_id":     job.ID,
-		"project_id": job.ProjectID,
-		"model":      job.Model,
-		"cache_hit":  job.CacheHit,
-		"cost_usd":   job.CostUSD,
-		"saved_usd":  job.SavedUSD,
-		"data":       data,
-	})
-}
-
 // OpenAI-compatible POST /v1/audio/speech (returns raw audio bytes with MuxGate telemetry headers)
 func (s *Server) handleOpenAISpeech(w http.ResponseWriter, r *http.Request) {
 	var body struct {
@@ -943,7 +891,9 @@ func (s *Server) writeEngineError(w http.ResponseWriter, err error) {
 		}
 		writeJSON(w, code, map[string]any{
 			"error": map[string]any{
+				"type":                  "insufficient_quota",
 				"code":                  "budget_exceeded",
+				"param":                 nil,
 				"project_id":            be.ProjectID,
 				"message":               be.Message,
 				"limit_type":            be.LimitType,
@@ -1029,6 +979,7 @@ func (s *Server) corsMiddleware(next http.Handler) http.Handler {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-API-Key, X-MuxGate-Project, Idempotency-Key")
+		w.Header().Set("Access-Control-Expose-Headers", "X-MuxGate-Cache, X-MuxGate-Job-Id, X-MuxGate-Asset-Id, X-MuxGate-Project, X-MuxGate-Model, X-MuxGate-Provider, X-MuxGate-Cost-USD, X-MuxGate-Saved-USD")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
 			return
@@ -1058,10 +1009,34 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 func writeError(w http.ResponseWriter, status int, code, msg string) {
 	writeJSON(w, status, map[string]any{
 		"error": map[string]any{
+			"type":    openAIErrorTypeForStatus(status),
 			"code":    code,
+			"param":   nil,
 			"message": msg,
 		},
 	})
+}
+
+func openAIErrorTypeForStatus(status int) string {
+	switch status {
+	case http.StatusUnauthorized:
+		return "authentication_error"
+	case http.StatusForbidden:
+		return "permission_error"
+	case http.StatusNotFound:
+		return "not_found_error"
+	case http.StatusPaymentRequired, http.StatusTooManyRequests:
+		return "insufficient_quota"
+	case http.StatusBadGateway, http.StatusServiceUnavailable:
+		return "upstream_error"
+	case http.StatusGatewayTimeout:
+		return "timeout_error"
+	default:
+		if status >= 500 {
+			return "api_error"
+		}
+		return "invalid_request_error"
+	}
 }
 
 func cacheHeader(hit bool) string {

@@ -54,14 +54,9 @@ func (v *Vault) StoreBytes(ctx context.Context, data []byte, modality media.Moda
 	id := hash[:24] + ext
 	localPath := filepath.Join(v.assetsDir, id)
 
-	// Content-addressed write: atomic rename if not already present.
+	// Content-addressed write: atomic rename from a unique temp file so concurrent writes never collide.
 	if _, err := os.Stat(localPath); os.IsNotExist(err) {
-		tmpPath := localPath + ".tmp"
-		if err := os.WriteFile(tmpPath, data, 0o644); err != nil {
-			return media.Asset{}, fmt.Errorf("write asset temp file: %w", err)
-		}
-		if err := os.Rename(tmpPath, localPath); err != nil {
-			_ = os.Remove(tmpPath)
+		if err := v.writeFileAtomic(localPath, id, data); err != nil {
 			return media.Asset{}, fmt.Errorf("commit asset file: %w", err)
 		}
 	}
@@ -152,12 +147,7 @@ func (v *Vault) StoreUpload(ctx context.Context, data []byte, modality media.Mod
 		ext = filepath.Ext(existingPath)
 		deduplicated = true
 	} else {
-		tmpPath := localPath + ".tmp"
-		if err := os.WriteFile(tmpPath, data, 0o644); err != nil {
-			return media.Asset{}, false, fmt.Errorf("write upload temp file: %w", err)
-		}
-		if err := os.Rename(tmpPath, localPath); err != nil {
-			_ = os.Remove(tmpPath)
+		if err := v.writeFileAtomic(localPath, diskName, data); err != nil {
 			return media.Asset{}, false, fmt.Errorf("commit upload file: %w", err)
 		}
 	}
@@ -200,6 +190,37 @@ func (v *Vault) Delete(assetID string) error {
 		return err
 	}
 	return os.Remove(p)
+}
+
+func (v *Vault) writeFileAtomic(localPath, prefix string, data []byte) error {
+	tmpFile, err := os.CreateTemp(v.assetsDir, prefix+".*.tmp")
+	if err != nil {
+		return fmt.Errorf("create temp file: %w", err)
+	}
+	tmpPath := tmpFile.Name()
+	if _, err := tmpFile.Write(data); err != nil {
+		_ = tmpFile.Close()
+		_ = os.Remove(tmpPath)
+		return fmt.Errorf("write temp file: %w", err)
+	}
+	if err := tmpFile.Chmod(0o644); err != nil {
+		_ = tmpFile.Close()
+		_ = os.Remove(tmpPath)
+		return fmt.Errorf("chmod temp file: %w", err)
+	}
+	if err := tmpFile.Close(); err != nil {
+		_ = os.Remove(tmpPath)
+		return fmt.Errorf("close temp file: %w", err)
+	}
+	if err := os.Rename(tmpPath, localPath); err != nil {
+		_ = os.Remove(tmpPath)
+		// Content-addressed file may already have been written by a concurrent writer (notably on Windows).
+		if _, statErr := os.Stat(localPath); statErr == nil {
+			return nil
+		}
+		return err
+	}
+	return nil
 }
 
 // ResolvePath safely resolves an asset ID to a file path inside assetsDir.

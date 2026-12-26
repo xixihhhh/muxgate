@@ -1,6 +1,6 @@
 # MuxGate
 
-> Open-source single-binary (~8.2 MB Go) Async Multimodal Media Gateway for AI Video, Image & Audio models (Seedance, Kling, Wan, MiniMax, Veo, Fal, Replicate, OpenAI, ComfyUI, Mock). Includes SHA-256 content-addressed cache, `shot-manifest.json` v1.0 batch matrix engine, Auto-Mirror Asset Vault, HMAC-SHA256 webhooks, multi-project USD quotas, live SSE, OpenAPI 3.1, zero-dep TS/Python SDKs, and 10-tool native stdio MCP server.
+> Open-source single-binary (~8.2 MB Go) Async Multimodal Media Gateway for AI Video, Image & Audio models (Seedance, Kling, Wan, MiniMax, Veo, Fal, Replicate, OpenAI, ComfyUI, Mock). Includes a drop-in OpenAI-compatible `POST /v1/images/generations` proxy (1-line `baseURL` swap, `url` & `b64_json`, `X-MuxGate-Cache`), SHA-256 content-addressed cache, `shot-manifest.json` v1.0 batch matrix engine, Auto-Mirror Asset Vault, HMAC-SHA256 webhooks, multi-project USD quotas, live SSE, OpenAPI 3.1, zero-dep TS/Python SDKs, and 10-tool native stdio MCP server.
 
 - Website: https://xixihhhh.github.io/muxgate/
 - Repository: https://github.com/xixihhhh/muxgate
@@ -28,8 +28,9 @@ docker run --rm -p 8787:8787 -e MUXGATE_MODE=dry-run ghcr.io/xixihhhh/muxgate:la
 muxgate serve --mode dry-run
 ```
 
-## Core Capabilities (v0.2.0)
+## Core Capabilities (v0.3.0)
 
+- **Drop-In OpenAI-Compatible Media Proxy (`POST /v1/images/generations`)**: 1-line `baseURL: "http://127.0.0.1:8787/v1"` swap for OpenAI SDK (TS/Python), LangChain, and Vercel AI SDK. Supports `model` (`gpt-image-1`, `dall-e-3`, `dall-e-2`, `fal-flux-pro`, `wan-image-2.5`, `mock-image`), `prompt`, `size` (`1024x1024`, `1792x1024`, `1024x1792`, `512x512`, `auto`), `n` (`1..10`), `response_format` (`url` | `b64_json` sharing one vaulted SHA-256 cache), `quality`, `style`, `user`/project quotas, `X-MuxGate-Cache: HIT|MISS` + `X-MuxGate-Job-Id` + `X-MuxGate-Cost-USD` headers, OpenAI-format error JSON (`400`/`402`/`429`/`502`), and Prometheus `muxgate_openai_image_requests_total`.
 - **SHA-256 Content-Addressed Deduplication Cache**: Instant `<5ms` `$0.00` cache hits on retried video/image/audio prompts with cumulative `saved_usd` ledger.
 - **Batch & `shot-manifest.json` v1.0 Matrix Engine**: `POST /v1/media/batches/from-manifest` with `1..16` bounded workers, hard batch `max_cost_usd` breaker, in-batch singleflight dedup, fallback routing, and resolved manifest export (`/assets/...`).
 - **Auto-Mirror Asset Vault & Reference Uploads**: Mirrors expiring vendor CDN URLs locally or to S3/R2 (pure-Go SigV4) and deduplicates uploads by SHA-256 (`asset_<sha256>`).

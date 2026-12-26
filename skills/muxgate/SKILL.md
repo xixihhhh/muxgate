@@ -1,9 +1,9 @@
 ---
 name: muxgate
-description: Operate MuxGate v0.2.0 — the open-source single-binary async multimodal media gateway for AI video (Seedance, Kling, Wan, MiniMax, Veo, Fal, Replicate, ComfyUI), image, and audio/TTS models with SHA-256 deduplication cache, shot-manifest.json v1.0 batch matrix engine, HMAC-SHA256 webhooks, multi-project quotas, content-addressed Asset Vault uploads, live SSE telemetry, zero-dep TS/Python SDKs, and 10 guarded stdio MCP tools. Use whenever an agent or pipeline needs to estimate costs, render single shots or shot-manifest.json batches with hard USD caps, inspect provider P50/P95 telemetry, manage Vault assets, or run zero-cost dry-run/VCR media tests.
+description: Operate MuxGate v0.3.0 — the open-source single-binary async multimodal media gateway for AI video (Seedance, Kling, Wan, MiniMax, Veo, Fal, Replicate, ComfyUI), image, and audio/TTS models with a drop-in OpenAI-compatible /v1/images/generations proxy (1-line baseURL swap, url & b64_json, X-MuxGate-Cache), SHA-256 deduplication cache, shot-manifest.json v1.0 batch matrix engine, HMAC-SHA256 webhooks, multi-project quotas, content-addressed Asset Vault uploads, live SSE telemetry, zero-dep TS/Python SDKs, and 10 guarded stdio MCP tools. Use whenever an agent or pipeline needs to estimate costs, proxy OpenAI Images calls with caching & budget guards, render single shots or shot-manifest.json batches with hard USD caps, inspect provider P50/P95 telemetry, manage Vault assets, or run zero-cost dry-run/VCR media tests.
 ---
 
-# MuxGate Agent Skill (v0.2.0)
+# MuxGate Agent Skill (v0.3.0)
 
 MuxGate protects autonomous coding agents and AI video pipelines from double-billing retries, expired vendor CDN links, and runaway video-generation spend.
 
@@ -49,11 +49,19 @@ Switch `--mode dry-run` to `--mode vcr` (offline CI replay) or `--mode live` (wi
 4. Call `generate_media` or `submit_media_batch` (with `shot-manifest.json` v1.0) using a tight `max_cost_usd` cap and `fallback_models`.
 5. Pass the resolved `shot-manifest.json` or durable `/assets/...` paths directly into **ClipForge**, **HotClip**, **Dramake**, **CutBridge**, or FFmpeg — never depend on expiring vendor CDN URLs.
 
-## HTTP, SDK & CLI Quick Reference
+## HTTP, OpenAI Drop-In Proxy, SDK & CLI Quick Reference
 
 ```bash
 # Zero-key local dry-run gateway + 4-Tab Broadcast Console at http://127.0.0.1:8787
 muxgate serve --mode dry-run
+
+# Drop-in OpenAI-compatible POST /v1/images/generations (1-line baseURL: http://127.0.0.1:8787/v1)
+# Supports url & b64_json, n (1..10), size (1024x1024/1792x1024/512x512/auto), quality, style,
+# project routing (Bearer key / X-MuxGate-Project / user), X-MuxGate-Cache: HIT|MISS, and OpenAI error JSON.
+curl -i -s -X POST http://127.0.0.1:8787/v1/images/generations \
+  -H "Content-Type: application/json" \
+  -H "X-MuxGate-Project: studio-tokyo" \
+  -d '{"model":"gpt-image-1","prompt":"Minimalist studio mug","size":"1024x1024","n":2,"response_format":"b64_json"}'
 
 # Ingest shot-manifest.json v1.0 directly into a bounded-concurrency batch
 curl -s -X POST "http://127.0.0.1:8787/v1/media/batches/from-manifest?model=seedance-2.5&concurrency=4&max_cost_usd=8&wait=true" \
@@ -62,7 +70,8 @@ curl -s -X POST "http://127.0.0.1:8787/v1/media/batches/from-manifest?model=seed
 # Upload content-addressed reference asset (asset_<sha256>)
 curl -s -X POST http://127.0.0.1:8787/v1/assets/upload -F "file=@hero.png"
 
-# Inspect live SSE events & OpenAPI 3.1 spec
+# Inspect live SSE events, Prometheus /metrics & OpenAPI 3.1 spec
 curl -N http://127.0.0.1:8787/v1/events
+curl -s http://127.0.0.1:8787/metrics
 curl -s http://127.0.0.1:8787/openapi.yaml
 ```

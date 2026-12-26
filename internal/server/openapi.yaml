@@ -1,15 +1,16 @@
 openapi: 3.1.0
 info:
   title: MuxGate Async Multimodal Media Gateway API
-  version: 0.2.0
-  summary: Single-binary async AI video, image & audio gateway with SHA-256 cache, batch matrix engine, HMAC webhooks, multi-project quotas, Asset Vault, and live SSE.
+  version: 0.3.0
+  summary: Single-binary async AI video, image & audio gateway with drop-in OpenAI-compatible /v1/images/generations proxy, SHA-256 cache, batch matrix engine, HMAC webhooks, multi-project quotas, Asset Vault, and live SSE.
   description: |
     MuxGate is a pure-Go (`CGO_ENABLED=0`) async multimodal media gateway for AI video
     (Seedance, Kling, Wan, MiniMax, Veo, Fal, Replicate, ComfyUI), image, and audio/TTS models.
-    It provides content-addressed SHA-256 deduplication caching, durable local/S3 auto-mirroring,
-    hard USD budget circuit breakers, `shot-manifest.json` v1.0 batch rendering, multi-project
-    tenant quotas, HMAC-SHA256 webhooks with exponential retry, real-time SSE telemetry, and
-    10 budget-guarded stdio MCP tools.
+    It provides a drop-in OpenAI-compatible `/v1/images/generations` proxy (`url` & `b64_json`,
+    `X-MuxGate-Cache`, multi-image `n`, OpenAI error JSON), content-addressed SHA-256 deduplication
+    caching, durable local/S3 auto-mirroring, hard USD budget circuit breakers, `shot-manifest.json`
+    v1.0 batch rendering, multi-project tenant quotas, HMAC-SHA256 webhooks with exponential retry,
+    real-time SSE telemetry, and 10 budget-guarded stdio MCP tools.
   license:
     name: MIT
     url: https://opensource.org/licenses/MIT
@@ -50,7 +51,7 @@ paths:
                 type: object
                 properties:
                   status: { type: string, examples: ["ok"] }
-                  version: { type: string, examples: ["0.2.0"] }
+                  version: { type: string, examples: ["0.3.0"] }
                   mode: { type: string, enum: [live, vcr, dry-run] }
                   cache_enabled: { type: boolean }
                   active_jobs: { type: integer }
@@ -586,12 +587,81 @@ paths:
   /v1/images/generations:
     post:
       tags: [OpenAI]
-      summary: OpenAI-compatible image generation endpoint
+      summary: Drop-in OpenAI-compatible image generation proxy (url & b64_json) with SHA-256 cache, Auto-Mirror Vault & budget guard
+      description: |
+        Point any OpenAI SDK, LangChain, or Vercel AI SDK client at `http://127.0.0.1:8787/v1` with a
+        1-line `baseURL` swap. Supports `model`, `prompt`, `size` (`1024x1024`, `1792x1024`, `1024x1792`,
+        `512x512`, `auto`, etc.), `n` (`1..10`), `response_format` (`url` | `b64_json`), `quality`,
+        `style`, `user`, and MuxGate project routing (`Authorization: Bearer <project_key>`,
+        `X-MuxGate-Project`, `?project=...`, `project_id`, or `user` fallback).
       parameters:
         - $ref: "#/components/parameters/ProjectHeader"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OpenAIImageRequest" }
       responses:
         "200":
-          description: Image generation response
+          description: OpenAI-compliant image generation response with MuxGate cache & cost headers
+          headers:
+            X-MuxGate-Cache:
+              description: Cache lookup outcome (`HIT` or `MISS`)
+              schema: { type: string, enum: [HIT, MISS] }
+            X-MuxGate-Job-Id:
+              description: Backing MuxGate job ID (`mgj_...`)
+              schema: { type: string }
+            X-MuxGate-Project:
+              description: Resolved multi-tenant project ID
+              schema: { type: string }
+            X-MuxGate-Model:
+              description: Resolved canonical model ID
+              schema: { type: string }
+            X-MuxGate-Provider:
+              description: Provider that satisfied the request
+              schema: { type: string }
+            X-MuxGate-Cost-USD:
+              description: Live USD spend billed for this request (`0.0000` on cache hit or dry-run)
+              schema: { type: string }
+            X-MuxGate-Saved-USD:
+              description: USD saved on SHA-256 cache hit
+              schema: { type: string }
+            X-MuxGate-Asset-Id:
+              description: Primary vaulted asset ID
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OpenAIImageResponse" }
+        "400":
+          description: OpenAI-formatted validation error (`invalid_request_error`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OpenAIErrorResponse" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "402":
+          $ref: "#/components/responses/BudgetExceeded"
+        "404":
+          description: Cache miss when `cache="only"` (`not_found_error`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OpenAIErrorResponse" }
+        "429":
+          description: Hard USD budget exceeded when `budget.reject_http_429` is enabled (`insufficient_quota`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OpenAIErrorResponse" }
+        "502":
+          description: Upstream provider generation failure (`upstream_error`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OpenAIErrorResponse" }
+        "504":
+          description: Gateway wait timeout (`timeout_error`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OpenAIErrorResponse" }
 
   /v1/audio/speech:
     post:
@@ -711,6 +781,63 @@ components:
         error: { type: string }
         latency_ms: { type: integer }
         created_at: { type: string, format: date-time }
+
+    OpenAIImageRequest:
+      type: object
+      required: [prompt]
+      properties:
+        model: { type: string, examples: ["gpt-image-1", "dall-e-3", "fal-flux-pro", "wan-image-2.5", "mock-image"] }
+        prompt: { type: string }
+        n: { type: integer, minimum: 1, maximum: 10, default: 1 }
+        size: { type: string, examples: ["1024x1024", "1792x1024", "1024x1792", "512x512", "auto"] }
+        response_format: { type: string, enum: [url, b64_json], default: url }
+        quality: { type: string, enum: [auto, low, medium, high, standard, hd] }
+        style: { type: string, enum: [vivid, natural] }
+        user: { type: string, description: "End-user ID (also used as fallback MuxGate project ID when no explicit project header/key is set)" }
+        seed: { type: integer }
+        max_cost_usd: { type: number, minimum: 0 }
+        cache: { type: string, enum: [default, bypass, refresh, only] }
+        fallback_models: { type: array, items: { type: string } }
+        project_id: { type: string }
+
+    OpenAIImageDatum:
+      type: object
+      properties:
+        url: { type: string, format: uri, description: "Absolute Vault URL (returned when response_format=url)" }
+        b64_json: { type: string, description: "Base64-encoded PNG image bytes from Vault (returned when response_format=b64_json)" }
+        revised_prompt: { type: string }
+        asset_id: { type: string }
+        sha256: { type: string }
+        s3_url: { type: string, format: uri }
+
+    OpenAIImageResponse:
+      type: object
+      required: [created, data]
+      properties:
+        created: { type: integer, format: int64 }
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/OpenAIImageDatum" }
+        job_id: { type: string }
+        project_id: { type: string }
+        model: { type: string }
+        provider: { type: string }
+        cache_hit: { type: boolean }
+        cost_usd: { type: number }
+        saved_usd: { type: number }
+
+    OpenAIErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [message, type, code]
+          properties:
+            message: { type: string }
+            type: { type: string, examples: ["invalid_request_error", "insufficient_quota", "authentication_error", "upstream_error"] }
+            param: { type: ["string", "null"] }
+            code: { type: string, examples: ["invalid_size", "budget_exceeded", "generation_failed"] }
 
     EstimateRequest:
       type: object

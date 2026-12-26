@@ -256,6 +256,7 @@ func (e *Engine) submitInternal(ctx context.Context, req media.JobRequest, batch
 	if !ok {
 		return nil, fmt.Errorf("unknown model %q", req.Model)
 	}
+	req.Model = spec.ID
 	if req.Modality == "" {
 		req.Modality = spec.Modality
 	}
@@ -352,22 +353,14 @@ func (e *Engine) submitInternal(ctx context.Context, req media.JobRequest, batch
 		}
 	}
 
-	// 3. Dry-Run fast path: $0.00 live spend, deterministic valid artifact, budget still checked for max_cost_usd & per-job awareness
+	// 3. Dry-Run fast path: $0.00 live spend, deterministic valid artifact, project/global/request budget caps still enforced
 	if mode == media.ModeDryRun {
-		if req.MaxCostUSD != nil && estimatedUSD > *req.MaxCostUSD+1e-9 {
-			_ = e.store.IncrProjectCounter(projectID, "budget_rejections", 1)
-			st := e.budget.StatusForProject(projectID)
-			be := &budget.ExceededError{
-				ProjectID:           projectID,
-				LimitType:           "max_cost_usd",
-				EstimatedUSD:        estimatedUSD,
-				LimitUSD:            *req.MaxCostUSD,
-				RemainingDailyUSD:   st.DailyRemainingUSD,
-				RemainingMonthlyUSD: st.MonthlyRemainingUSD,
-				Message:             fmt.Sprintf("estimated cost $%.4f exceeds request max_cost_usd $%.4f", estimatedUSD, *req.MaxCostUSD),
+		if err := e.budget.CheckForProject(projectID, estimatedUSD, req.MaxCostUSD); err != nil {
+			var be *budget.ExceededError
+			if errors.As(err, &be) {
+				e.events.Publish("budget.rejected", projectID, be)
 			}
-			e.events.Publish("budget.rejected", projectID, be)
-			return nil, be
+			return nil, err
 		}
 		if e.cfg.Cache.Enabled && req.Cache != media.CacheBypass && req.Cache != media.CacheRefresh {
 			_ = e.store.IncrProjectCounter(projectID, "cache_misses", 1)
@@ -436,17 +429,32 @@ func (e *Engine) submitInternal(ctx context.Context, req media.JobRequest, batch
 	if req.Wait {
 		return e.WaitJob(ctx, jobID)
 	}
+	if snap, ok := e.store.GetJob(jobID); ok {
+		return snap, nil
+	}
 	return job, nil
 }
 
 func (e *Engine) executeDryRun(ctx context.Context, spec catalog.ModelSpec, req media.JobRequest, projectID, batchID, cacheKey string, estimatedUSD float64, start time.Time) (*media.Job, error) {
-	data, ct, ext := media.GenerateSyntheticMedia(spec.Modality, cacheKey, spec.ID, req.Prompt)
-	asset, err := e.vault.StoreBytes(ctx, data, spec.Modality, ct, ext, "dry-run://synthetic", spec.Provider, spec.ID, req.Prompt)
-	if err != nil {
-		return nil, err
+	count := req.Count
+	if count <= 0 || spec.Modality != media.ModalityImage {
+		count = 1
 	}
-	asset.ProjectID = projectID
-	_ = e.store.SaveAsset(asset)
+	assets := make([]media.Asset, 0, count)
+	for i := 0; i < count; i++ {
+		itemKey := cacheKey
+		if count > 1 {
+			itemKey = fmt.Sprintf("%s#%d", cacheKey, i)
+		}
+		data, ct, ext := media.GenerateSyntheticMedia(spec.Modality, itemKey, spec.ID, req.Prompt)
+		asset, err := e.vault.StoreBytes(ctx, data, spec.Modality, ct, ext, "dry-run://synthetic", spec.Provider, spec.ID, req.Prompt)
+		if err != nil {
+			return nil, err
+		}
+		asset.ProjectID = projectID
+		_ = e.store.SaveAsset(asset)
+		assets = append(assets, asset)
+	}
 
 	now := time.Now().UTC()
 	whURL, whSecret := e.resolveWebhook(req.WebhookURL, req.WebhookSecret, projectID)
@@ -468,7 +476,7 @@ func (e *Engine) executeDryRun(ctx context.Context, spec catalog.ModelSpec, req 
 		EstimatedUSD:   estimatedUSD,
 		CostUSD:        0,
 		SavedUSD:       0,
-		Assets:         []media.Asset{asset},
+		Assets:         assets,
 		Attempts: []media.Attempt{{
 			Provider:     spec.Provider,
 			Model:        spec.ID,
@@ -655,7 +663,7 @@ func (e *Engine) runAsyncJob(ctx context.Context, cancel context.CancelFunc, job
 			Request:  job.Request,
 		}
 
-		resBytes, contentType, ext, sourceURL, remoteTaskID, mediaURLs, dlHeaders, err := e.invokeProvider(ctx, p, provReq)
+		resBytes, resBlobs, contentType, ext, sourceURL, remoteTaskID, mediaURLs, dlHeaders, err := e.invokeProvider(ctx, p, provReq)
 		if err != nil {
 			if errors.Is(ctx.Err(), context.Canceled) {
 				e.budget.Release(activeRes)
@@ -683,7 +691,7 @@ func (e *Engine) runAsyncJob(ctx context.Context, cancel context.CancelFunc, job
 		_ = e.store.SaveJob(job)
 		e.events.Publish("job.updated", job.ProjectID, job)
 
-		assets, primaryRaw, primaryCT, primaryExt, primarySrc, mirrorErr := e.mirrorOutputs(ctx, resBytes, contentType, ext, sourceURL, mediaURLs, dlHeaders, cand, job.ProjectID, job.Request.Prompt)
+		assets, primaryRaw, primaryCT, primaryExt, primarySrc, mirrorErr := e.mirrorOutputs(ctx, resBytes, resBlobs, contentType, ext, sourceURL, mediaURLs, dlHeaders, cand, job.ProjectID, job.Request.Prompt)
 		if mirrorErr != nil {
 			lastErr = mirrorErr
 			job.Attempts = append(job.Attempts, media.Attempt{
@@ -779,14 +787,14 @@ func (e *Engine) runAsyncJob(ctx context.Context, cancel context.CancelFunc, job
 }
 
 func (e *Engine) invokeProvider(ctx context.Context, p provider.Provider, req *provider.ProviderRequest) (
-	raw []byte, contentType, ext, sourceURL, taskID string, mediaURLs []string, dlHeaders map[string]string, err error,
+	raw []byte, blobs []provider.MediaBlob, contentType, ext, sourceURL, taskID string, mediaURLs []string, dlHeaders map[string]string, err error,
 ) {
 	sub, err := p.Submit(ctx, req)
 	if err != nil {
-		return nil, "", "", "", "", nil, nil, err
+		return nil, nil, "", "", "", "", nil, nil, err
 	}
 	if sub.Done {
-		return sub.MediaBytes, sub.ContentType, sub.Extension, "", sub.TaskID, sub.MediaURLs, sub.DownloadHeaders, nil
+		return sub.MediaBytes, sub.MediaBlobs, sub.ContentType, sub.Extension, "", sub.TaskID, sub.MediaURLs, sub.DownloadHeaders, nil
 	}
 
 	pollInterval := e.cfg.PollIntervalDuration()
@@ -796,37 +804,61 @@ func (e *Engine) invokeProvider(ctx context.Context, p provider.Provider, req *p
 	for {
 		pr, err := p.Poll(ctx, sub, req)
 		if err != nil {
-			return nil, "", "", "", sub.TaskID, nil, nil, err
+			return nil, nil, "", "", "", sub.TaskID, nil, nil, err
 		}
 		switch pr.State {
 		case media.StatusSucceeded:
-			return pr.MediaBytes, pr.ContentType, pr.Extension, "", sub.TaskID, pr.MediaURLs, pr.DownloadHeaders, nil
+			return pr.MediaBytes, pr.MediaBlobs, pr.ContentType, pr.Extension, "", sub.TaskID, pr.MediaURLs, pr.DownloadHeaders, nil
 		case media.StatusFailed:
 			msg := pr.Error
 			if msg == "" {
 				msg = "upstream task failed"
 			}
-			return nil, "", "", "", sub.TaskID, nil, nil, errors.New(msg)
+			return nil, nil, "", "", "", sub.TaskID, nil, nil, errors.New(msg)
 		case media.StatusCancelled:
-			return nil, "", "", "", sub.TaskID, nil, nil, context.Canceled
+			return nil, nil, "", "", "", sub.TaskID, nil, nil, context.Canceled
 		}
 		select {
 		case <-ctx.Done():
 			_ = p.Cancel(context.Background(), sub)
-			return nil, "", "", "", sub.TaskID, nil, nil, ctx.Err()
+			return nil, nil, "", "", "", sub.TaskID, nil, nil, ctx.Err()
 		case <-ticker.C:
 		}
 	}
 }
 
-func (e *Engine) mirrorOutputs(ctx context.Context, raw []byte, contentType, ext, sourceURL string, mediaURLs []string, dlHeaders map[string]string, spec catalog.ModelSpec, projectID, prompt string) (
+func (e *Engine) mirrorOutputs(ctx context.Context, raw []byte, blobs []provider.MediaBlob, contentType, ext, sourceURL string, mediaURLs []string, dlHeaders map[string]string, spec catalog.ModelSpec, projectID, prompt string) (
 	[]media.Asset, []byte, string, string, string, error,
 ) {
 	var assets []media.Asset
 	var firstRaw []byte
 	var firstCT, firstExt, firstSrc string
 
-	if len(raw) > 0 {
+	if len(blobs) > 0 {
+		for _, blob := range blobs {
+			if len(blob.Bytes) == 0 {
+				continue
+			}
+			ct := blob.ContentType
+			if ct == "" {
+				ct = contentType
+			}
+			bExt := blob.Extension
+			if bExt == "" {
+				bExt = ext
+			}
+			a, err := e.vault.StoreBytes(ctx, blob.Bytes, spec.Modality, ct, bExt, sourceURL, spec.Provider, spec.ID, prompt)
+			if err != nil {
+				return nil, nil, "", "", "", err
+			}
+			a.ProjectID = projectID
+			_ = e.store.SaveAsset(a)
+			assets = append(assets, a)
+			if len(firstRaw) == 0 {
+				firstRaw, firstCT, firstExt, firstSrc = blob.Bytes, a.ContentType, a.Extension, sourceURL
+			}
+		}
+	} else if len(raw) > 0 {
 		a, err := e.vault.StoreBytes(ctx, raw, spec.Modality, contentType, ext, sourceURL, spec.Provider, spec.ID, prompt)
 		if err != nil {
 			return nil, nil, "", "", "", err

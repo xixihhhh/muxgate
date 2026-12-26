@@ -53,6 +53,9 @@ func (a *WanAdapter) Submit(ctx context.Context, req *ProviderRequest) (*SubmitR
 	if req.Request.Resolution != "" {
 		params["size"] = req.Request.Resolution
 	}
+	if req.Model.Modality == media.ModalityImage && req.Request.Count > 1 {
+		params["n"] = req.Request.Count
+	}
 	if req.Request.Audio {
 		params["audio"] = true
 	}

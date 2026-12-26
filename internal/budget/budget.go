@@ -73,12 +73,34 @@ func (g *Guard) Reserve(jobID string, estimatedUSD float64, reqMaxCost *float64)
 	return g.ReserveForProject(jobID, store.DefaultProjectID, estimatedUSD, reqMaxCost)
 }
 
+// CheckForProject verifies per-job, max_cost_usd, daily, and monthly caps isolated to projectID
+// without adding an in-flight reservation (used by dry-run mode so project budget guardrails stay active).
+func (g *Guard) CheckForProject(projectID string, estimatedUSD float64, reqMaxCost *float64) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	_, err := g.checkLimitsLocked(projectID, estimatedUSD, reqMaxCost)
+	return err
+}
+
 // ReserveForProject atomically verifies per-job, max_cost_usd, daily, and monthly caps
 // isolated to projectID and reserves estimatedUSD.
 func (g *Guard) ReserveForProject(jobID, projectID string, estimatedUSD float64, reqMaxCost *float64) (*Reservation, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 
+	if estimatedUSD < 0 {
+		estimatedUSD = 0
+	}
+	pid, err := g.checkLimitsLocked(projectID, estimatedUSD, reqMaxCost)
+	if err != nil {
+		return nil, err
+	}
+
+	g.reservations[jobID] = resEntry{projectID: pid, amountUSD: estimatedUSD}
+	return &Reservation{JobID: jobID, ProjectID: pid, AmountUSD: estimatedUSD}, nil
+}
+
+func (g *Guard) checkLimitsLocked(projectID string, estimatedUSD float64, reqMaxCost *float64) (string, error) {
 	if estimatedUSD < 0 {
 		estimatedUSD = 0
 	}
@@ -92,7 +114,7 @@ func (g *Guard) ReserveForProject(jobID, projectID string, estimatedUSD float64,
 
 	if reqMaxCost != nil && *reqMaxCost >= 0 && estimatedUSD > *reqMaxCost+1e-9 {
 		_ = g.store.IncrProjectCounter(pid, "budget_rejections", 1)
-		return nil, &ExceededError{
+		return pid, &ExceededError{
 			ProjectID:           pid,
 			LimitType:           "max_cost_usd",
 			EstimatedUSD:        round4(estimatedUSD),
@@ -105,7 +127,7 @@ func (g *Guard) ReserveForProject(jobID, projectID string, estimatedUSD float64,
 
 	if perJobCap > 0 && estimatedUSD > perJobCap+1e-9 {
 		_ = g.store.IncrProjectCounter(pid, "budget_rejections", 1)
-		return nil, &ExceededError{
+		return pid, &ExceededError{
 			ProjectID:           pid,
 			LimitType:           "per_job",
 			EstimatedUSD:        round4(estimatedUSD),
@@ -118,7 +140,7 @@ func (g *Guard) ReserveForProject(jobID, projectID string, estimatedUSD float64,
 
 	if dailyCap > 0 && summary.DailySpentUSD+reserved+estimatedUSD > dailyCap+1e-9 {
 		_ = g.store.IncrProjectCounter(pid, "budget_rejections", 1)
-		return nil, &ExceededError{
+		return pid, &ExceededError{
 			ProjectID:           pid,
 			LimitType:           "daily",
 			EstimatedUSD:        round4(estimatedUSD),
@@ -131,7 +153,7 @@ func (g *Guard) ReserveForProject(jobID, projectID string, estimatedUSD float64,
 
 	if monthlyCap > 0 && summary.MonthlySpentUSD+reserved+estimatedUSD > monthlyCap+1e-9 {
 		_ = g.store.IncrProjectCounter(pid, "budget_rejections", 1)
-		return nil, &ExceededError{
+		return pid, &ExceededError{
 			ProjectID:           pid,
 			LimitType:           "monthly",
 			EstimatedUSD:        round4(estimatedUSD),
@@ -142,8 +164,7 @@ func (g *Guard) ReserveForProject(jobID, projectID string, estimatedUSD float64,
 		}
 	}
 
-	g.reservations[jobID] = resEntry{projectID: pid, amountUSD: estimatedUSD}
-	return &Reservation{JobID: jobID, ProjectID: pid, AmountUSD: estimatedUSD}, nil
+	return pid, nil
 }
 
 // Release frees an in-flight reservation without charging spend (e.g. failed/cancelled job).

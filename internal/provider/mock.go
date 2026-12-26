@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/xixihhhh/muxgate/internal/media"
@@ -32,13 +33,30 @@ func (a *MockAdapter) Submit(ctx context.Context, req *ProviderRequest) (*Submit
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
-	data, ct, ext := media.GenerateSyntheticMedia(req.Model.Modality, req.CacheKey, req.Model.ID, req.Request.Prompt)
+	count := req.Request.Count
+	if count <= 1 || req.Model.Modality != media.ModalityImage {
+		data, ct, ext := media.GenerateSyntheticMedia(req.Model.Modality, req.CacheKey, req.Model.ID, req.Request.Prompt)
+		return &SubmitResult{
+			TaskID:      "mock_" + req.JobID,
+			Done:        true,
+			MediaBytes:  data,
+			ContentType: ct,
+			Extension:   ext,
+		}, nil
+	}
+	blobs := make([]MediaBlob, 0, count)
+	for i := 0; i < count; i++ {
+		itemKey := fmt.Sprintf("%s#%d", req.CacheKey, i)
+		data, ct, ext := media.GenerateSyntheticMedia(req.Model.Modality, itemKey, req.Model.ID, req.Request.Prompt)
+		blobs = append(blobs, MediaBlob{Bytes: data, ContentType: ct, Extension: ext})
+	}
 	return &SubmitResult{
 		TaskID:      "mock_" + req.JobID,
 		Done:        true,
-		MediaBytes:  data,
-		ContentType: ct,
-		Extension:   ext,
+		MediaBytes:  blobs[0].Bytes,
+		MediaBlobs:  blobs,
+		ContentType: blobs[0].ContentType,
+		Extension:   blobs[0].Extension,
 	}, nil
 }
 
