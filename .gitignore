@@ -4,6 +4,6 @@ data/
 .DS_Store
 *.log
 *.cassette.json
-muxgate
-muxgate.exe
+/muxgate
+/muxgate.exe
 .env
