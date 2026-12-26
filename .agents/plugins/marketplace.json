@@ -20,7 +20,7 @@
       },
       "category": "Media",
       "description": "Single-binary async multimodal media gateway (Seedance, Kling, Wan, MiniMax, Veo, Fal, Replicate, OpenAI, ComfyUI) with content-addressed cache, auto-mirror vault, hard USD budget guard, VCR replay, and native 6-tool MCP server.",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "skills": [
         "./skills/muxgate"
       ],

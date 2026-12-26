@@ -9,7 +9,7 @@
       "name": "muxgate",
       "source": "./skills",
       "description": "Open-source single-binary async multimodal media gateway for Seedance, Kling, Wan, MiniMax, Veo, Fal, Replicate, OpenAI & ComfyUI — with SHA-256 deduplication cache, auto-mirror asset vault, hard USD budget circuit breaker, VCR offline replay, embedded dashboard, and native 6-tool stdio MCP server.",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "author": { "name": "xixihhhh" },
       "homepage": "https://github.com/xixihhhh/muxgate",
       "license": "MIT",

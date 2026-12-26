@@ -9,12 +9,12 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/xixihhhh/muxgate/releases/latest"><img src="https://img.shields.io/github/v/release/xixihhhh/muxgate?style=flat-square&color=0ea5e9" alt="Release" /></a>
+  <a href="https://github.com/xixihhhh/muxgate/releases/latest"><img src="https://img.shields.io/github/v/release/xixihhhh/muxgate?style=flat-square&color=F97316" alt="Release" /></a>
   <a href="https://github.com/xixihhhh/muxgate/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/xixihhhh/muxgate/ci.yml?branch=main&style=flat-square&label=CI" alt="CI" /></a>
-  <img src="https://img.shields.io/badge/Go-1.24%2B-00ADD8?style=flat-square&logo=go&logoColor=white" alt="Go 1.24+" />
-  <img src="https://img.shields.io/badge/Docker-%3C15MB%20scratch-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker <15MB" />
-  <img src="https://img.shields.io/badge/MCP-6%20Guarded%20Tools-6366f1?style=flat-square" alt="Built-in MCP" />
-  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-10b981?style=flat-square" alt="MIT License" /></a>
+  <img src="https://img.shields.io/badge/Go-1.24%2B-18181B?style=flat-square&logo=go&logoColor=white" alt="Go 1.24+" />
+  <img src="https://img.shields.io/badge/Docker-3.3MB%20scratch-18181B?style=flat-square&logo=docker&logoColor=white" alt="Docker 3.3MB" />
+  <img src="https://img.shields.io/badge/MCP-6%20Guarded%20Tools-18181B?style=flat-square" alt="Built-in MCP" />
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-10B981?style=flat-square" alt="MIT License" /></a>
 </p>
 
 <p align="center">

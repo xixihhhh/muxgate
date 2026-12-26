@@ -49,50 +49,51 @@ func generateSyntheticMP4(cacheKey, model, prompt string) []byte {
 	return out
 }
 
-// generateSyntheticPNG creates a crisp 320x180 deterministic studio gradient PNG derived from cacheKey.
+// generateSyntheticPNG creates a crisp 320x180 deterministic broadcast test-card PNG in
+// obsidian graphite, warm brushed titanium, and signal orange derived from cacheKey.
 func generateSyntheticPNG(cacheKey string) []byte {
 	h := sha256.Sum256([]byte("muxgate-img:" + cacheKey))
 	const w, ht = 320, 180
 	img := image.NewRGBA(image.Rect(0, 0, w, ht))
 
-	// Base palette derived deterministically from hash bytes.
-	c1 := [3]float64{float64(24 + h[0]%48), float64(36 + h[1]%72), float64(90 + h[2]%120)}
-	c2 := [3]float64{float64(60 + h[3]%110), float64(140 + h[4]%90), float64(200 + h[5]%55)}
-	accent := color.RGBA{R: 56 + h[6]%120, G: 180 + h[7]%70, B: 235, A: 255}
+	// Restrained neutral obsidian-to-titanium palette + Broadcast Signal Orange accent.
+	c1 := [3]float64{float64(9 + h[0]%8), float64(9 + h[0]%8), float64(11 + h[0]%8)}
+	c2 := [3]float64{float64(28 + h[1]%20), float64(28 + h[1]%20), float64(32 + h[1]%20)}
+	signal := color.RGBA{R: 249, G: 115, B: 22, A: 255} // #F97316
 
-	cx := float64(80 + int(h[8])%160)
-	cy := float64(45 + int(h[9])%90)
-	radius := float64(34 + int(h[10])%28)
+	cx := float64(110 + int(h[2])%100)
+	cy := float64(54 + int(h[3])%72)
+	radius := float64(30 + int(h[4])%22)
 
 	for y := 0; y < ht; y++ {
 		ty := float64(y) / float64(ht-1)
 		for x := 0; x < w; x++ {
 			tx := float64(x) / float64(w-1)
-			t := 0.6*tx + 0.4*ty
+			t := 0.55*tx + 0.45*ty
 			r := uint8(c1[0]*(1-t) + c2[0]*t)
 			g := uint8(c1[1]*(1-t) + c2[1]*t)
 			b := uint8(c1[2]*(1-t) + c2[2]*t)
 
-			// Subtle studio grid lines every 32px
+			// Architectural 32px hairline grid
 			if x%32 == 0 || y%32 == 0 {
-				r = minU8(int(r)+10, 255)
-				g = minU8(int(g)+12, 255)
-				b = minU8(int(b)+16, 255)
+				r = minU8(int(r)+9, 255)
+				g = minU8(int(g)+9, 255)
+				b = minU8(int(b)+10, 255)
 			}
 
-			// Glowing geometric orb
+			// Precision aperture ring & warm core
 			dx := float64(x) - cx
 			dy := float64(y) - cy
 			dist := math.Hypot(dx, dy)
-			if dist < radius {
-				alpha := 1.0 - (dist / radius)
-				r = uint8(float64(r)*(1-alpha*0.75) + float64(accent.R)*alpha*0.75)
-				g = uint8(float64(g)*(1-alpha*0.75) + float64(accent.G)*alpha*0.75)
-				b = uint8(float64(b)*(1-alpha*0.75) + float64(accent.B)*alpha*0.75)
+			if math.Abs(dist-radius) < 1.25 {
+				r, g, b = 228, 228, 231
+			} else if dist < radius*0.26 {
+				r, g, b = signal.R, signal.G, signal.B
 			}
-			// Top accent bar
-			if y < 4 {
-				img.SetRGBA(x, y, accent)
+
+			// Top 3px Broadcast Signal Orange strip
+			if y < 3 {
+				img.SetRGBA(x, y, signal)
 				continue
 			}
 			img.SetRGBA(x, y, color.RGBA{R: r, G: g, B: b, A: 255})
