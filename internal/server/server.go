@@ -1,8 +1,13 @@
 package server
 
 import (
+	"bytes"
+	"context"
+	_ "embed"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -14,11 +19,20 @@ import (
 	"github.com/xixihhhh/muxgate/internal/dashboard"
 	"github.com/xixihhhh/muxgate/internal/engine"
 	"github.com/xixihhhh/muxgate/internal/media"
+	"github.com/xixihhhh/muxgate/internal/store"
 	"github.com/xixihhhh/muxgate/internal/version"
 )
 
-// Server exposes the Unified Async Media Job API, OpenAI-compatible routes,
-// local Asset Vault serving, Prometheus metrics, and the embedded Web Dashboard.
+//go:embed openapi.yaml
+var openapiYAML []byte
+
+type ctxKey string
+
+const ctxProjectKey ctxKey = "muxgate_project_id"
+
+// Server exposes the Unified Async Media Job API, Batch & shot-manifest.json Matrix Engine,
+// Multi-Project Quotas, Asset Vault Upload/Purge, HMAC Webhooks, Live SSE Stream, OpenAPI 3.1,
+// OpenAI-compatible routes, Prometheus metrics, and the embedded 4-Tab Web Dashboard.
 type Server struct {
 	engine *engine.Engine
 	mux    *http.ServeMux
@@ -35,9 +49,10 @@ func (s *Server) Handler() http.Handler {
 }
 
 func (s *Server) routes() {
-	// Health & Metrics
+	// Health, Metrics & OpenAPI 3.1
 	s.mux.HandleFunc("GET /healthz", s.handleHealth)
 	s.mux.HandleFunc("GET /metrics", s.handleMetrics)
+	s.mux.HandleFunc("GET /openapi.yaml", s.handleOpenAPI)
 
 	// Unified Async Media Job API
 	s.mux.HandleFunc("POST /v1/media/jobs", s.handleCreateJob)
@@ -46,10 +61,28 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("DELETE /v1/media/jobs/{id}", s.handleDeleteJob)
 	s.mux.HandleFunc("POST /v1/media/estimate", s.handleEstimate)
 
-	// Gateway telemetry & assets
+	// Batch & shot-manifest.json v1.0 Matrix Engine
+	s.mux.HandleFunc("POST /v1/media/batches", s.handleCreateBatch)
+	s.mux.HandleFunc("POST /v1/media/batches/from-manifest", s.handleCreateBatchFromManifest)
+	s.mux.HandleFunc("GET /v1/media/batches", s.handleListBatches)
+	s.mux.HandleFunc("GET /v1/media/batches/{id}", s.handleGetBatch)
+	s.mux.HandleFunc("GET /v1/media/batches/{id}/manifest", s.handleGetBatchManifest)
+
+	// Multi-Project Tenants & Budget Quotas
+	s.mux.HandleFunc("POST /v1/projects", s.handleCreateProject)
+	s.mux.HandleFunc("GET /v1/projects", s.handleListProjects)
 	s.mux.HandleFunc("GET /v1/budget", s.handleBudget)
+
+	// Providers, Telemetry, Webhooks & Live SSE
 	s.mux.HandleFunc("GET /v1/providers", s.handleProviders)
+	s.mux.HandleFunc("GET /v1/providers/stats", s.handleProviderStats)
+	s.mux.HandleFunc("GET /v1/webhooks/deliveries", s.handleWebhookDeliveries)
+	s.mux.HandleFunc("GET /v1/events", s.handleSSEEvents)
+
+	// Reference Asset Vault Upload, Listing, Purge & Immutable Serving
+	s.mux.HandleFunc("POST /v1/assets/upload", s.handleUploadAsset)
 	s.mux.HandleFunc("GET /v1/assets", s.handleListAssets)
+	s.mux.HandleFunc("DELETE /v1/assets/{id}", s.handleDeleteAsset)
 	s.mux.HandleFunc("GET /assets/{id}", s.handleServeAsset)
 
 	// OpenAI-compatible convenience routes
@@ -58,21 +91,45 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /v1/images/generations", s.handleOpenAIImage)
 	s.mux.HandleFunc("POST /v1/audio/speech", s.handleOpenAISpeech)
 
-	// Embedded Studio Dashboard
+	// Embedded 4-Tab Broadcast Studio Dashboard
 	staticFS := http.FileServer(http.FS(dashboard.FS()))
 	s.mux.Handle("GET /", staticFS)
 }
 
+func (s *Server) handleOpenAPI(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "application/yaml; charset=utf-8")
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(openapiYAML)
+}
+
 func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
-		"status":         "ok",
-		"version":        version.Version,
-		"mode":           s.engine.Config().Mode,
-		"cache_enabled":  s.engine.Config().Cache.Enabled,
-		"active_jobs":    s.engine.Store().ActiveJobCount(),
-		"vcr_cassettes":  s.engine.VCR().Count(),
-		"timestamp":      time.Now().UTC().Format(time.RFC3339),
+		"status":          "ok",
+		"version":         version.Version,
+		"mode":            s.engine.Config().Mode,
+		"cache_enabled":   s.engine.Config().Cache.Enabled,
+		"active_jobs":     s.engine.Store().ActiveJobCount(),
+		"vcr_cassettes":   s.engine.VCR().Count(),
+		"sse_subscribers": s.engine.Events().SubscriberCount(),
+		"timestamp":       time.Now().UTC().Format(time.RFC3339),
 	})
+}
+
+func (s *Server) requestProjectID(r *http.Request, bodyProject string) string {
+	if v, ok := r.Context().Value(ctxProjectKey).(string); ok && v != "" {
+		return v
+	}
+	if h := strings.TrimSpace(r.Header.Get("X-MuxGate-Project")); h != "" {
+		return h
+	}
+	if q := strings.TrimSpace(r.URL.Query().Get("project")); q != "" {
+		return q
+	}
+	if strings.TrimSpace(bodyProject) != "" {
+		return strings.TrimSpace(bodyProject)
+	}
+	return store.DefaultProjectID
 }
 
 func (s *Server) handleCreateJob(w http.ResponseWriter, r *http.Request) {
@@ -84,6 +141,7 @@ func (s *Server) handleCreateJob(w http.ResponseWriter, r *http.Request) {
 	if req.IdempotencyKey == "" {
 		req.IdempotencyKey = strings.TrimSpace(r.Header.Get("Idempotency-Key"))
 	}
+	req.ProjectID = s.requestProjectID(r, req.ProjectID)
 	job, err := s.engine.Submit(r.Context(), req)
 	if err != nil {
 		s.writeEngineError(w, err)
@@ -104,7 +162,11 @@ func (s *Server) handleListJobs(w http.ResponseWriter, r *http.Request) {
 	}
 	status := media.JobStatus(strings.ToLower(strings.TrimSpace(q.Get("status"))))
 	modality := media.Modality(strings.ToLower(strings.TrimSpace(q.Get("modality"))))
-	jobs := s.engine.Store().ListJobs(limit, status, modality)
+	project := strings.TrimSpace(q.Get("project"))
+	if project == "" {
+		project = strings.TrimSpace(r.Header.Get("X-MuxGate-Project"))
+	}
+	jobs := s.engine.Store().ListJobsFiltered(limit, status, modality, project)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"object": "list",
 		"data":   jobs,
@@ -146,8 +208,184 @@ func (s *Server) handleEstimate(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
-func (s *Server) handleBudget(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, s.engine.Budget().Status())
+func (s *Server) handleCreateBatch(w http.ResponseWriter, r *http.Request) {
+	var req media.BatchRequest
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_request", err.Error())
+		return
+	}
+	req.ProjectID = s.requestProjectID(r, req.ProjectID)
+	batch, err := s.engine.SubmitBatch(r.Context(), req)
+	if err != nil {
+		s.writeEngineError(w, err)
+		return
+	}
+	status := http.StatusAccepted
+	if batch.Status.IsTerminal() {
+		status = http.StatusOK
+	}
+	writeJSON(w, status, batch)
+}
+
+func (s *Server) handleCreateBatchFromManifest(w http.ResponseWriter, r *http.Request) {
+	defer r.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(r.Body, 8*1024*1024))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_request", err.Error())
+		return
+	}
+
+	// Probe whether caller posted a raw shot-manifest.json v1.0 directly or wrapped in { "manifest": {...} }
+	var probe map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &probe); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_request", "invalid JSON: "+err.Error())
+		return
+	}
+
+	var req media.ManifestBatchRequest
+	if _, wrapped := probe["manifest"]; wrapped {
+		if err := json.Unmarshal(raw, &req); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_request", err.Error())
+			return
+		}
+	} else {
+		var manifest media.ShotManifest
+		if err := json.Unmarshal(raw, &manifest); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_request", err.Error())
+			return
+		}
+		req.Manifest = manifest
+	}
+
+	// Allow query parameter overrides for raw manifest uploads
+	q := r.URL.Query()
+	if req.Model == "" && q.Get("model") != "" {
+		req.Model = q.Get("model")
+	}
+	if req.Resolution == "" && q.Get("resolution") != "" {
+		req.Resolution = q.Get("resolution")
+	}
+	if !req.Audio && (q.Get("audio") == "true" || q.Get("audio") == "1") {
+		req.Audio = true
+	}
+	if req.Concurrency == 0 && q.Get("concurrency") != "" {
+		if c, err := strconv.Atoi(q.Get("concurrency")); err == nil {
+			req.Concurrency = c
+		}
+	}
+	if req.MaxCostUSD == nil && q.Get("max_cost_usd") != "" {
+		if f, err := strconv.ParseFloat(q.Get("max_cost_usd"), 64); err == nil {
+			req.MaxCostUSD = &f
+		}
+	}
+	if !req.Wait && (q.Get("wait") == "true" || q.Get("wait") == "1") {
+		req.Wait = true
+	}
+
+	req.ProjectID = s.requestProjectID(r, req.ProjectID)
+	batch, err := s.engine.SubmitManifestBatch(r.Context(), req)
+	if err != nil {
+		s.writeEngineError(w, err)
+		return
+	}
+	status := http.StatusAccepted
+	if batch.Status.IsTerminal() {
+		status = http.StatusOK
+	}
+	writeJSON(w, status, batch)
+}
+
+func (s *Server) handleListBatches(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	limit := 50
+	if l, err := strconv.Atoi(q.Get("limit")); err == nil && l > 0 && l <= 200 {
+		limit = l
+	}
+	status := media.BatchStatus(strings.ToLower(strings.TrimSpace(q.Get("status"))))
+	project := strings.TrimSpace(q.Get("project"))
+	if project == "" {
+		project = strings.TrimSpace(r.Header.Get("X-MuxGate-Project"))
+	}
+	batches := s.engine.Store().ListBatches(limit, status, project)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"object": "list",
+		"data":   batches,
+		"total":  len(batches),
+	})
+}
+
+func (s *Server) handleGetBatch(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	batch, ok := s.engine.Store().GetBatch(id)
+	if !ok {
+		writeError(w, http.StatusNotFound, "not_found", "batch not found")
+		return
+	}
+	writeJSON(w, http.StatusOK, batch)
+}
+
+func (s *Server) handleGetBatchManifest(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	batch, ok := s.engine.Store().GetBatch(id)
+	if !ok {
+		writeError(w, http.StatusNotFound, "not_found", "batch not found")
+		return
+	}
+	if batch.ResolvedManifest == nil {
+		writeError(w, http.StatusConflict, "manifest_not_ready", "batch has not completed yet")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`inline; filename="%s.shot-manifest.json"`, batch.ID))
+	w.WriteHeader(http.StatusOK)
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	_ = enc.Encode(batch.ResolvedManifest)
+}
+
+func (s *Server) handleCreateProject(w http.ResponseWriter, r *http.Request) {
+	var req media.Project
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_request", err.Error())
+		return
+	}
+	proj, err := s.engine.UpsertProject(req)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_project", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, media.ProjectSummary{
+		ID:              proj.ID,
+		Name:            proj.Name,
+		DailyLimitUSD:   proj.DailyLimitUSD,
+		MonthlyLimitUSD: proj.MonthlyLimitUSD,
+		PerJobLimitUSD:  proj.PerJobLimitUSD,
+		HasAPIKey:       proj.APIKey != "",
+		WebhookURL:      proj.WebhookURL,
+		CreatedAt:       proj.CreatedAt,
+		UpdatedAt:       proj.UpdatedAt,
+		Budget:          s.engine.Budget().StatusForProject(proj.ID),
+	})
+}
+
+func (s *Server) handleListProjects(w http.ResponseWriter, _ *http.Request) {
+	projects := s.engine.ListProjectSummaries()
+	writeJSON(w, http.StatusOK, map[string]any{
+		"object": "list",
+		"data":   projects,
+		"total":  len(projects),
+	})
+}
+
+func (s *Server) handleBudget(w http.ResponseWriter, r *http.Request) {
+	project := strings.TrimSpace(r.URL.Query().Get("project"))
+	if project == "" {
+		project = strings.TrimSpace(r.Header.Get("X-MuxGate-Project"))
+	}
+	if v, ok := r.Context().Value(ctxProjectKey).(string); ok && v != "" && project == "" {
+		project = v
+	}
+	writeJSON(w, http.StatusOK, s.engine.Budget().StatusForProject(project))
 }
 
 func (s *Server) handleProviders(w http.ResponseWriter, _ *http.Request) {
@@ -183,16 +421,229 @@ func (s *Server) handleProviders(w http.ResponseWriter, _ *http.Request) {
 	})
 }
 
+func (s *Server) handleProviderStats(w http.ResponseWriter, _ *http.Request) {
+	stats := s.engine.ProviderStats()
+	var totalReq, totalSucc, totalFail, totalCache, totalFB int64
+	var totalSpend, totalSaved float64
+	for _, st := range stats {
+		totalReq += st.Requests
+		totalSucc += st.Succeeded
+		totalFail += st.Failed
+		totalCache += st.CacheHits
+		totalFB += st.FallbackRecoveries
+		totalSpend += st.SpendUSD
+		totalSaved += st.SavedUSD
+	}
+	overallRate := 0.0
+	if totalReq > 0 {
+		overallRate = float64(int((float64(totalSucc)/float64(totalReq))*10000+0.5)) / 100
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"object": "list",
+		"mode":   s.engine.Config().Mode,
+		"summary": map[string]any{
+			"requests":            totalReq,
+			"succeeded":           totalSucc,
+			"failed":              totalFail,
+			"cache_hits":          totalCache,
+			"success_rate_pct":    overallRate,
+			"spend_usd":           totalSpend,
+			"saved_usd":           totalSaved,
+			"fallback_recoveries": totalFB,
+		},
+		"data": stats,
+	})
+}
+
+func (s *Server) handleWebhookDeliveries(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	limit := 50
+	if l, err := strconv.Atoi(q.Get("limit")); err == nil && l > 0 && l <= 200 {
+		limit = l
+	}
+	project := strings.TrimSpace(q.Get("project"))
+	if project == "" {
+		project = strings.TrimSpace(r.Header.Get("X-MuxGate-Project"))
+	}
+	deliveries := s.engine.Store().ListWebhookDeliveries(limit, q.Get("event"), q.Get("status"), project)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"object": "list",
+		"data":   deliveries,
+		"total":  len(deliveries),
+	})
+}
+
+func (s *Server) handleSSEEvents(w http.ResponseWriter, r *http.Request) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		writeError(w, http.StatusInternalServerError, "sse_unsupported", "streaming unsupported by response writer")
+		return
+	}
+	projectFilter := strings.TrimSpace(r.URL.Query().Get("project"))
+	if projectFilter == "" {
+		projectFilter = strings.TrimSpace(r.Header.Get("X-MuxGate-Project"))
+	}
+	if v, ok := r.Context().Value(ctxProjectKey).(string); ok && v != "" && projectFilter == "" {
+		projectFilter = v
+	}
+
+	w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+	w.Header().Set("X-Accel-Buffering", "no")
+
+	ch, cancel := s.engine.Events().Subscribe(projectFilter)
+	defer cancel()
+
+	// Send immediate connected frame
+	hello, _ := json.Marshal(map[string]any{
+		"version":    version.Version,
+		"mode":       s.engine.Config().Mode,
+		"project_id": projectFilter,
+		"timestamp":  time.Now().UTC().Format(time.RFC3339),
+	})
+	fmt.Fprintf(w, "event: connected\ndata: %s\n\n", hello)
+	flusher.Flush()
+
+	keepalive := time.NewTicker(20 * time.Second)
+	defer keepalive.Stop()
+
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-keepalive.C:
+			fmt.Fprint(w, ": keepalive\n\n")
+			flusher.Flush()
+		case ev, open := <-ch:
+			if !open {
+				return
+			}
+			payload, err := json.Marshal(ev)
+			if err != nil {
+				continue
+			}
+			fmt.Fprintf(w, "id: %s\nevent: %s\ndata: %s\n\n", ev.ID, ev.Type, payload)
+			flusher.Flush()
+		}
+	}
+}
+
+func (s *Server) handleUploadAsset(w http.ResponseWriter, r *http.Request) {
+	ct := strings.ToLower(r.Header.Get("Content-Type"))
+	var (
+		data        []byte
+		contentType string
+		filename    string
+		modality    media.Modality
+		prompt      string
+		projectID   string
+	)
+
+	if strings.HasPrefix(ct, "multipart/form-data") {
+		if err := r.ParseMultipartForm(32 << 20); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_multipart", err.Error())
+			return
+		}
+		file, hdr, err := r.FormFile("file")
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "missing_file", "multipart field 'file' is required")
+			return
+		}
+		defer file.Close()
+		raw, err := io.ReadAll(io.LimitReader(file, 32<<20))
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "read_error", err.Error())
+			return
+		}
+		data = raw
+		filename = hdr.Filename
+		contentType = hdr.Header.Get("Content-Type")
+		if contentType == "" || contentType == "application/octet-stream" {
+			contentType = http.DetectContentType(data)
+		}
+		modality = media.Modality(strings.ToLower(strings.TrimSpace(r.FormValue("modality"))))
+		prompt = strings.TrimSpace(r.FormValue("prompt"))
+		projectID = strings.TrimSpace(r.FormValue("project_id"))
+	} else {
+		var body struct {
+			DataBase64  string         `json:"data_base64"`
+			ContentType string         `json:"content_type"`
+			Filename    string         `json:"filename"`
+			Modality    media.Modality `json:"modality"`
+			Prompt      string         `json:"prompt"`
+			ProjectID   string         `json:"project_id"`
+		}
+		if err := decodeJSONLimit(r, &body, 32<<20); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_request", err.Error())
+			return
+		}
+		b64 := strings.TrimSpace(body.DataBase64)
+		// Strip optional data URI prefix (e.g. data:image/png;base64,...)
+		if idx := strings.Index(b64, ","); strings.HasPrefix(b64, "data:") && idx > 0 {
+			if body.ContentType == "" {
+				meta := b64[len("data:"):idx]
+				if semi := strings.IndexByte(meta, ';'); semi > 0 {
+					body.ContentType = meta[:semi]
+				}
+			}
+			b64 = b64[idx+1:]
+		}
+		if b64 == "" {
+			writeError(w, http.StatusBadRequest, "missing_data", "data_base64 is required")
+			return
+		}
+		raw, err := base64.StdEncoding.DecodeString(b64)
+		if err != nil {
+			raw, err = base64.RawStdEncoding.DecodeString(b64)
+			if err != nil {
+				writeError(w, http.StatusBadRequest, "invalid_base64", err.Error())
+				return
+			}
+		}
+		data = raw
+		contentType = body.ContentType
+		filename = body.Filename
+		modality = body.Modality
+		prompt = body.Prompt
+		projectID = body.ProjectID
+	}
+
+	projectID = s.requestProjectID(r, projectID)
+	asset, dedup, err := s.engine.UploadAsset(r.Context(), data, modality, contentType, filename, projectID, prompt)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "upload_failed", err.Error())
+		return
+	}
+	status := http.StatusCreated
+	if dedup {
+		status = http.StatusOK
+	}
+	writeJSON(w, status, map[string]any{
+		"asset":        asset,
+		"id":           asset.ID,
+		"sha256":       asset.SHA256,
+		"url":          asset.URL,
+		"deduplicated": dedup,
+	})
+}
+
 func (s *Server) handleListAssets(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	limit := 50
 	if l, err := strconv.Atoi(q.Get("limit")); err == nil && l > 0 && l <= 200 {
 		limit = l
 	}
-	assets := s.engine.Store().SearchAssets(
+	project := strings.TrimSpace(q.Get("project"))
+	if project == "" {
+		project = strings.TrimSpace(r.Header.Get("X-MuxGate-Project"))
+	}
+	assets := s.engine.Store().SearchAssetsFiltered(
 		q.Get("q"),
 		media.Modality(strings.ToLower(q.Get("modality"))),
 		q.Get("model"),
+		project,
+		q.Get("source"),
 		limit,
 	)
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -202,12 +653,37 @@ func (s *Server) handleListAssets(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (s *Server) handleDeleteAsset(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if err := s.engine.DeleteAsset(id); err != nil {
+		writeError(w, http.StatusNotFound, "asset_not_found", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"deleted": true,
+		"id":      id,
+	})
+}
+
 func (s *Server) handleServeAsset(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	fullPath, err := s.engine.Vault().ResolvePath(id)
-	if err != nil {
-		writeError(w, http.StatusNotFound, "asset_not_found", "asset not found")
-		return
+	var fullPath string
+	var metaCT string
+	if meta, ok := s.engine.Store().GetAsset(id); ok {
+		metaCT = meta.ContentType
+		if meta.LocalPath != "" {
+			if _, err := os.Stat(meta.LocalPath); err == nil {
+				fullPath = meta.LocalPath
+			}
+		}
+	}
+	if fullPath == "" {
+		p, err := s.engine.Vault().ResolvePath(id)
+		if err != nil {
+			writeError(w, http.StatusNotFound, "asset_not_found", "asset not found")
+			return
+		}
+		fullPath = p
 	}
 	f, err := os.Open(fullPath)
 	if err != nil {
@@ -220,31 +696,31 @@ func (s *Server) handleServeAsset(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "io_error", err.Error())
 		return
 	}
-	if meta, ok := s.engine.Store().GetAsset(id); ok && meta.ContentType != "" {
-		w.Header().Set("Content-Type", meta.ContentType)
+	if metaCT != "" {
+		w.Header().Set("Content-Type", metaCT)
 	}
 	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 	w.Header().Set("ETag", `"`+id+`"`)
-	http.ServeContent(w, r, id, info.ModTime(), f)
+	http.ServeContent(w, r, fullPath, info.ModTime(), f)
 }
 
 func (s *Server) handleModels(w http.ResponseWriter, r *http.Request) {
 	mod := media.Modality(strings.ToLower(r.URL.Query().Get("modality")))
 	specs := s.engine.Catalog().List(mod)
 	type modelObj struct {
-		ID                 string             `json:"id"`
-		Object             string             `json:"object"`
-		OwnedBy            string             `json:"owned_by"`
-		DisplayName        string             `json:"display_name"`
-		Modality           media.Modality     `json:"modality"`
-		Unit               string             `json:"unit"`
-		UnitPriceUSD       float64            `json:"unit_price_usd"`
-		SupportsAudio      bool               `json:"supports_audio,omitempty"`
-		Local              bool               `json:"local,omitempty"`
-		Configured         bool               `json:"configured"`
-		UpstreamModel      string             `json:"upstream_model"`
-		ResolutionPricing  map[string]float64 `json:"resolution_multipliers,omitempty"`
-		Aliases            []string           `json:"aliases,omitempty"`
+		ID                string             `json:"id"`
+		Object            string             `json:"object"`
+		OwnedBy           string             `json:"owned_by"`
+		DisplayName       string             `json:"display_name"`
+		Modality          media.Modality     `json:"modality"`
+		Unit              string             `json:"unit"`
+		UnitPriceUSD      float64            `json:"unit_price_usd"`
+		SupportsAudio     bool               `json:"supports_audio,omitempty"`
+		Local             bool               `json:"local,omitempty"`
+		Configured        bool               `json:"configured"`
+		UpstreamModel     string             `json:"upstream_model"`
+		ResolutionPricing map[string]float64 `json:"resolution_multipliers,omitempty"`
+		Aliases           []string           `json:"aliases,omitempty"`
 	}
 	items := make([]modelObj, 0, len(specs))
 	for _, sp := range specs {
@@ -317,6 +793,7 @@ func (s *Server) handleOpenAIVideo(w http.ResponseWriter, r *http.Request) {
 		FallbackModels: body.FallbackModels,
 		MaxCostUSD:     body.MaxCostUSD,
 		Cache:          media.CachePolicy(body.Cache),
+		ProjectID:      s.requestProjectID(r, ""),
 		IdempotencyKey: strings.TrimSpace(r.Header.Get("Idempotency-Key")),
 		Wait:           wait,
 	})
@@ -335,15 +812,16 @@ func (s *Server) handleOpenAIVideo(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"created":   job.CreatedAt.Unix(),
-		"job_id":    job.ID,
-		"status":    job.Status,
-		"model":     job.Model,
-		"provider":  job.Provider,
-		"cache_hit": job.CacheHit,
-		"cost_usd":  job.CostUSD,
-		"saved_usd": job.SavedUSD,
-		"data":      data,
+		"created":    job.CreatedAt.Unix(),
+		"job_id":     job.ID,
+		"project_id": job.ProjectID,
+		"status":     job.Status,
+		"model":      job.Model,
+		"provider":   job.Provider,
+		"cache_hit":  job.CacheHit,
+		"cost_usd":   job.CostUSD,
+		"saved_usd":  job.SavedUSD,
+		"data":       data,
 	})
 }
 
@@ -371,6 +849,7 @@ func (s *Server) handleOpenAIImage(w http.ResponseWriter, r *http.Request) {
 		Seed:           body.Seed,
 		MaxCostUSD:     body.MaxCostUSD,
 		Cache:          media.CachePolicy(body.Cache),
+		ProjectID:      s.requestProjectID(r, ""),
 		IdempotencyKey: strings.TrimSpace(r.Header.Get("Idempotency-Key")),
 		Wait:           true,
 	})
@@ -391,13 +870,14 @@ func (s *Server) handleOpenAIImage(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"created":   job.CreatedAt.Unix(),
-		"job_id":    job.ID,
-		"model":     job.Model,
-		"cache_hit": job.CacheHit,
-		"cost_usd":  job.CostUSD,
-		"saved_usd": job.SavedUSD,
-		"data":      data,
+		"created":    job.CreatedAt.Unix(),
+		"job_id":     job.ID,
+		"project_id": job.ProjectID,
+		"model":      job.Model,
+		"cache_hit":  job.CacheHit,
+		"cost_usd":   job.CostUSD,
+		"saved_usd":  job.SavedUSD,
+		"data":       data,
 	})
 }
 
@@ -425,6 +905,7 @@ func (s *Server) handleOpenAISpeech(w http.ResponseWriter, r *http.Request) {
 		Format:         body.ResponseFormat,
 		MaxCostUSD:     body.MaxCostUSD,
 		Cache:          media.CachePolicy(body.Cache),
+		ProjectID:      s.requestProjectID(r, ""),
 		IdempotencyKey: strings.TrimSpace(r.Header.Get("Idempotency-Key")),
 		Wait:           true,
 	})
@@ -445,6 +926,7 @@ func (s *Server) handleOpenAISpeech(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", asset.ContentType)
 	w.Header().Set("X-MuxGate-Job-ID", job.ID)
 	w.Header().Set("X-MuxGate-Asset-ID", asset.ID)
+	w.Header().Set("X-MuxGate-Project", job.ProjectID)
 	w.Header().Set("X-MuxGate-Cache", cacheHeader(job.CacheHit))
 	w.Header().Set("X-MuxGate-Cost-USD", strconv.FormatFloat(job.CostUSD, 'f', 4, 64))
 	w.Header().Set("X-MuxGate-Saved-USD", strconv.FormatFloat(job.SavedUSD, 'f', 4, 64))
@@ -462,6 +944,7 @@ func (s *Server) writeEngineError(w http.ResponseWriter, err error) {
 		writeJSON(w, code, map[string]any{
 			"error": map[string]any{
 				"code":                  "budget_exceeded",
+				"project_id":            be.ProjectID,
 				"message":               be.Message,
 				"limit_type":            be.LimitType,
 				"estimated_usd":         be.EstimatedUSD,
@@ -479,19 +962,65 @@ func (s *Server) writeEngineError(w http.ResponseWriter, err error) {
 	writeError(w, http.StatusBadRequest, "bad_request", err.Error())
 }
 
+func extractBearerToken(r *http.Request) string {
+	auth := strings.TrimSpace(r.Header.Get("Authorization"))
+	if strings.HasPrefix(strings.ToLower(auth), "bearer ") {
+		return strings.TrimSpace(auth[7:])
+	}
+	if k := strings.TrimSpace(r.Header.Get("X-API-Key")); k != "" {
+		return k
+	}
+	if q := strings.TrimSpace(r.URL.Query().Get("api_key")); q != "" {
+		return q
+	}
+	return ""
+}
+
 func (s *Server) authMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		apiKey := s.engine.Config().Server.APIKey
-		if apiKey == "" || !strings.HasPrefix(r.URL.Path, "/v1/") {
+		if !strings.HasPrefix(r.URL.Path, "/v1/") {
 			next.ServeHTTP(w, r)
 			return
 		}
-		auth := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if auth == apiKey || r.Header.Get("X-API-Key") == apiKey {
+
+		globalKey := strings.TrimSpace(s.engine.Config().Server.APIKey)
+		reqProjHeader := strings.TrimSpace(r.Header.Get("X-MuxGate-Project"))
+		token := extractBearerToken(r)
+
+		// Global admin key grants full access to all projects
+		if globalKey != "" && token == globalKey {
 			next.ServeHTTP(w, r)
 			return
 		}
-		writeError(w, http.StatusUnauthorized, "unauthorized", "missing or invalid MuxGate API key")
+
+		// Per-project key check
+		if token != "" {
+			if proj, ok := s.engine.Store().GetProjectByAPIKey(token); ok {
+				if reqProjHeader != "" && reqProjHeader != proj.ID {
+					writeError(w, http.StatusForbidden, "project_key_mismatch", "Bearer key does not belong to requested X-MuxGate-Project")
+					return
+				}
+				ctx := context.WithValue(r.Context(), ctxProjectKey, proj.ID)
+				next.ServeHTTP(w, r.WithContext(ctx))
+				return
+			}
+		}
+
+		// If global API key is set, reject missing/invalid token
+		if globalKey != "" {
+			writeError(w, http.StatusUnauthorized, "unauthorized", "missing or invalid Authorization Bearer key")
+			return
+		}
+
+		// If target project explicitly requires its own API key, enforce it
+		if reqProjHeader != "" {
+			if proj, ok := s.engine.Store().GetProject(reqProjHeader); ok && proj.APIKey != "" {
+				writeError(w, http.StatusUnauthorized, "unauthorized", "missing or invalid project Bearer key")
+				return
+			}
+		}
+
+		next.ServeHTTP(w, r)
 	})
 }
 
@@ -499,7 +1028,7 @@ func (s *Server) corsMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-API-Key, Idempotency-Key")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-API-Key, X-MuxGate-Project, Idempotency-Key")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
 			return
@@ -509,15 +1038,21 @@ func (s *Server) corsMiddleware(next http.Handler) http.Handler {
 }
 
 func decodeJSON(r *http.Request, dst any) error {
+	return decodeJSONLimit(r, dst, 4*1024*1024)
+}
+
+func decodeJSONLimit(r *http.Request, dst any, maxBytes int64) error {
 	defer r.Body.Close()
-	dec := json.NewDecoder(io.LimitReader(r.Body, 4*1024*1024))
+	dec := json.NewDecoder(io.LimitReader(r.Body, maxBytes))
 	return dec.Decode(dst)
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
+	var buf bytes.Buffer
+	_ = json.NewEncoder(&buf).Encode(v)
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
+	_, _ = w.Write(buf.Bytes())
 }
 
 func writeError(w http.ResponseWriter, status int, code, msg string) {

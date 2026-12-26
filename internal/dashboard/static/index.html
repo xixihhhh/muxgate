@@ -57,25 +57,40 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
+    gap: 14px;
     background: var(--bg);
   }
-  .brand-cluster { display: flex; align-items: center; gap: 12px; }
+  .brand-cluster { display: flex; align-items: center; gap: 12px; min-width: 0; }
   .brand-mark { display: inline-flex; align-items: center; gap: 9px; font-weight: 600; font-size: 14.5px; letter-spacing: -0.025em; }
   .brand-ver { font-family: var(--font-mono); font-size: 11px; color: var(--ink-3); font-weight: 400; }
-  .v-sep { width: 1px; height: 16px; background: var(--hairline-strong); }
+  .v-sep { width: 1px; height: 16px; background: var(--hairline-strong); flex-shrink: 0; }
   .mode-led {
     display: inline-flex; align-items: center; gap: 7px;
-    font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.08em;
-    color: var(--ink-2); text-transform: uppercase;
+    font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.08em;
+    color: var(--ink-2); text-transform: uppercase; white-space: nowrap;
   }
-  .led { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+  .led { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; display: inline-block; }
   .led-signal { background: var(--signal); box-shadow: 0 0 8px rgba(249, 115, 22, 0.55); }
   .led-emerald { background: var(--emerald); box-shadow: 0 0 8px rgba(16, 185, 129, 0.5); }
-  .led-crimson { background: var(--crimson); }
+  .led-crimson { background: var(--crimson); box-shadow: 0 0 8px rgba(239, 68, 68, 0.45); }
   .led-off { background: #3F3F46; }
 
-  .top-actions { display: flex; align-items: center; gap: 8px; }
+  .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
+  .proj-select {
+    height: 30px;
+    padding: 0 10px;
+    border-radius: 5px;
+    background: var(--surface);
+    border: 1px solid var(--hairline-strong);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink);
+    outline: none;
+    cursor: pointer;
+    max-width: 170px;
+  }
+  .proj-select:focus { border-color: var(--signal); }
+
   .btn {
     height: 30px;
     padding: 0 11px;
@@ -89,6 +104,7 @@
     border: 1px solid var(--hairline-strong);
     background: transparent;
     color: var(--ink-2);
+    white-space: nowrap;
     transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease;
   }
   .btn:hover { color: var(--ink); border-color: rgba(255, 255, 255, 0.28); background: var(--surface); }
@@ -99,6 +115,8 @@
     font-weight: 600;
   }
   .btn-solid:hover { background: #E4E4E7; border-color: #E4E4E7; color: var(--bg); }
+  .btn-danger { color: var(--crimson); border-color: rgba(239, 68, 68, 0.35); }
+  .btn-danger:hover { background: rgba(239, 68, 68, 0.12); color: #FCA5A5; border-color: rgba(239, 68, 68, 0.55); }
   .btn-xs { height: 24px; padding: 0 8px; font-size: 11px; border-radius: 4px; }
 
   /* 4-Column Shared-Hairline Telemetry Ledger Strip */
@@ -112,11 +130,11 @@
   @media (max-width: 960px) { .telemetry-strip { grid-template-columns: repeat(2, 1fr); } }
   .cell {
     background: var(--bg);
-    padding: 16px 20px;
+    padding: 15px 20px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    min-height: 102px;
+    min-height: 98px;
   }
   .cell-hdr {
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
@@ -126,11 +144,11 @@
   .cell-val {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
-    font-size: 27px;
+    font-size: 26px;
     font-weight: 600;
     letter-spacing: -0.04em;
     line-height: 1.15;
-    margin: 6px 0 6px;
+    margin: 5px 0 5px;
     color: var(--ink);
   }
   .cell-val.emerald { color: var(--emerald); }
@@ -142,11 +160,69 @@
     height: 2px;
     width: 100%;
     background: rgba(255, 255, 255, 0.08);
-    margin: 2px 0 7px;
+    margin: 2px 0 6px;
     overflow: hidden;
   }
   .rail-fill { height: 100%; background: var(--signal); transition: width 0.25s ease; }
+  .rail-fill.emerald { background: var(--emerald); }
   .rail-fill.danger { background: var(--crimson); }
+
+  /* Crisp 4-Tab Hairline Console Navigation */
+  .console-tabs {
+    height: 44px;
+    padding: 0 20px;
+    border-bottom: 1px solid var(--hairline);
+    background: var(--surface);
+    display: flex;
+    align-items: stretch;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .tab-list { display: flex; align-items: stretch; gap: 4px; overflow-x: auto; }
+  .ctab {
+    padding: 0 14px;
+    background: transparent;
+    border: none;
+    color: var(--ink-3);
+    font-size: 12px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    position: relative;
+    white-space: nowrap;
+    transition: color 0.14s ease;
+  }
+  .ctab:hover { color: var(--ink-2); }
+  .ctab.active { color: var(--ink); }
+  .ctab.active::after {
+    content: "";
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    height: 2px;
+    background: var(--signal);
+  }
+  .tab-badge {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    padding: 1px 6px;
+    border-radius: 3px;
+    border: 1px solid var(--hairline-strong);
+    color: var(--ink-3);
+    background: var(--bg);
+  }
+  .ctab.active .tab-badge { color: var(--ink-2); border-color: rgba(255, 255, 255, 0.22); }
+  .sse-ticker {
+    display: flex; align-items: center; gap: 8px;
+    font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-3);
+    overflow: hidden; max-width: 420px; white-space: nowrap; text-overflow: ellipsis;
+  }
+  @media (max-width: 1080px) { .sse-ticker { display: none; } }
+
+  /* Tab Views */
+  .tab-panel { display: none; flex: 1; flex-direction: column; }
+  .tab-panel.active { display: flex; }
 
   /* Master-Detail Architectural Grid */
   .workspace {
@@ -156,7 +232,16 @@
     gap: 1px;
     background: var(--hairline);
   }
-  @media (max-width: 1080px) { .workspace { grid-template-columns: 1fr; } }
+  .workspace-half {
+    flex: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    gap: 1px;
+    background: var(--hairline);
+  }
+  @media (max-width: 1080px) {
+    .workspace, .workspace-half { grid-template-columns: 1fr; }
+  }
 
   .pane {
     background: var(--bg);
@@ -165,7 +250,7 @@
     min-width: 0;
   }
   .pane-bar {
-    height: 44px;
+    height: 42px;
     padding: 0 20px;
     border-bottom: 1px solid var(--hairline);
     display: flex;
@@ -200,14 +285,15 @@
     height: 1.5px; background: var(--signal);
   }
 
-  /* Async Job Ledger Table */
+  /* Tables */
   .ledger-wrap { overflow-x: auto; flex: 1; }
+  #tab-jobs .ledger-wrap { max-height: 428px; overflow-y: auto; }
   table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-  col.c-prev { width: 78px; }
+  col.c-prev { width: 76px; }
   col.c-prompt { width: auto; }
   col.c-model { width: 132px; }
-  col.c-state { width: 184px; }
-  col.c-cost { width: 126px; }
+  col.c-state { width: 176px; }
+  col.c-cost { width: 124px; }
   col.c-lat { width: 64px; }
 
   th {
@@ -270,7 +356,8 @@
   }
   .tag-hit { color: var(--emerald); border-color: rgba(16, 185, 129, 0.32); background: rgba(16, 185, 129, 0.07); }
   .tag-fb { color: var(--signal); border-color: rgba(249, 115, 22, 0.34); background: rgba(249, 115, 22, 0.07); }
-  .tag-err { color: var(--crimson); border-color: rgba(239, 68, 68, 0.34); }
+  .tag-err { color: var(--crimson); border-color: rgba(239, 68, 68, 0.34); background: rgba(239, 68, 68, 0.07); }
+  .tag-proj { color: var(--ink-2); border-color: var(--hairline); background: var(--surface); }
 
   .cost-main { font-family: var(--font-mono); font-size: 11.5px; color: var(--ink); }
   .cost-saved { font-family: var(--font-mono); font-size: 10.5px; color: var(--emerald); margin-top: 1px; }
@@ -298,8 +385,8 @@
   }
   .monitor video, .monitor img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .monitor audio { width: 90%; }
-  .insp-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 5px; }
-  .insp-id { font-family: var(--font-mono); font-size: 11.5px; color: var(--ink); display: flex; align-items: center; gap: 8px; }
+  .insp-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 5px; flex-wrap: wrap; }
+  .insp-id { font-family: var(--font-mono); font-size: 11.5px; color: var(--ink); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .insp-prompt { font-size: 12.5px; color: var(--ink-2); margin-bottom: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .spec-grid {
     display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 16px;
@@ -308,7 +395,7 @@
   .spec-k { color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.06em; margin-right: 6px; }
   .spec-v { color: var(--ink-2); }
 
-  /* Right Rail: Provider Routing Matrix (shared hairline) */
+  /* Right Rail */
   .rail { background: var(--bg); display: flex; flex-direction: column; }
   .prov-matrix {
     display: grid;
@@ -319,7 +406,7 @@
   }
   .prov-cell {
     background: var(--bg);
-    padding: 11px 14px;
+    padding: 10px 14px;
     display: flex;
     flex-direction: column;
     gap: 3px;
@@ -329,9 +416,9 @@
   .prov-name { font-size: 12px; font-weight: 500; color: var(--ink); }
   .prov-meta { font-family: var(--font-mono); font-size: 10px; color: var(--ink-3); }
 
-  /* Fallback Signal Chains */
-  .chains { padding: 14px 18px; display: flex; flex-direction: column; gap: 14px; }
-  .chain-group { display: flex; flex-direction: column; gap: 7px; }
+  /* Fallback Signal Chains & Live SSE Feed */
+  .chains { padding: 12px 18px; display: flex; flex-direction: column; gap: 12px; border-bottom: 1px solid var(--hairline); }
+  .chain-group { display: flex; flex-direction: column; gap: 6px; }
   .chain-hdr {
     font-family: var(--font-mono); font-size: 9.5px; letter-spacing: 0.1em;
     color: var(--ink-3); text-transform: uppercase;
@@ -348,14 +435,113 @@
   .node-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--signal); }
   .conn { color: var(--ink-3); font-family: var(--font-mono); font-size: 10px; }
 
-  /* Slide-over Obsidian Dry-Run & Estimator Drawer */
+  .sse-feed { padding: 10px 18px; display: flex; flex-direction: column; gap: 6px; max-height: 185px; overflow-y: auto; }
+  .sse-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    font-family: var(--font-mono); font-size: 10.5px;
+    padding: 4px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.045);
+  }
+  .sse-row:last-child { border-bottom: none; }
+
+  /* Batch & Manifest Panel */
+  .pad { padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; }
+  .code-editor {
+    width: 100%;
+    min-height: 290px;
+    background: #060608;
+    border: 1px solid var(--hairline-strong);
+    border-radius: 5px;
+    padding: 12px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    line-height: 1.55;
+    color: var(--ink);
+    resize: vertical;
+    outline: none;
+  }
+  .code-editor:focus { border-color: var(--signal); }
+  .code-out {
+    background: #060608;
+    border: 1px solid var(--hairline);
+    border-radius: 5px;
+    padding: 12px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    line-height: 1.5;
+    color: var(--ink-2);
+    max-height: 250px;
+    overflow: auto;
+    white-space: pre;
+  }
+  .batch-card {
+    border-bottom: 1px solid var(--hairline);
+    padding: 12px 20px;
+    cursor: pointer;
+    transition: background 0.12s ease;
+  }
+  .batch-card:hover { background: var(--surface); }
+  .batch-card.selected { background: var(--elev); box-shadow: inset 2px 0 0 var(--signal); }
+  .batch-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+
+  /* Asset Vault Grid */
+  .vault-toolbar {
+    padding: 12px 20px;
+    border-bottom: 1px solid var(--hairline);
+    background: var(--bg);
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  }
+  .search-input {
+    height: 30px; padding: 0 10px; min-width: 240px;
+    background: var(--surface); border: 1px solid var(--hairline-strong); border-radius: 5px;
+    font-size: 12px; color: var(--ink); outline: none;
+  }
+  .search-input:focus { border-color: var(--signal); }
+  .vault-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1px;
+    background: var(--hairline);
+    border-bottom: 1px solid var(--hairline);
+  }
+  @media (max-width: 1180px) { .vault-grid { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 820px) { .vault-grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 520px) { .vault-grid { grid-template-columns: 1fr; } }
+  .asset-card {
+    background: var(--bg);
+    padding: 14px 16px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .asset-card:hover { background: var(--surface); }
+  .asset-stage {
+    width: 100%; height: 132px;
+    border-radius: 4px;
+    overflow: hidden;
+    border: 1px solid var(--hairline-strong);
+    background: #050507;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .asset-stage img, .asset-stage video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .asset-stage audio { width: 92%; }
+  .asset-actions { display: flex; align-items: center; gap: 6px; margin-top: auto; }
+
+  /* Telemetry & Webhooks */
+  .telemetry-stack { display: flex; flex-direction: column; flex: 1; }
+  .rate-bar {
+    display: inline-flex; align-items: center; gap: 8px; width: 100%; justify-content: flex-end;
+  }
+  .rate-track { width: 64px; height: 3px; background: var(--elev); overflow: hidden; flex-shrink: 0; }
+  .rate-fill { height: 100%; background: var(--emerald); }
+  .rate-fill.warn { background: var(--signal); }
+  .rate-fill.bad { background: var(--crimson); }
+
+  /* Drawers / Modals */
   .backdrop {
     position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72); backdrop-filter: blur(3px);
     display: none; justify-content: flex-end; z-index: 50;
   }
   .backdrop.open { display: flex; }
   .drawer {
-    width: min(460px, 96vw); height: 100%;
+    width: min(470px, 96vw); height: 100%;
     background: var(--surface); border-left: 1px solid var(--hairline-strong);
     display: flex; flex-direction: column; overflow-y: auto;
   }
@@ -375,6 +561,7 @@
   }
   .field input:focus, .field select:focus, .field textarea:focus { border-color: var(--signal); }
   .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
   .est-box {
     border: 1px solid var(--hairline-strong); background: var(--bg);
     border-radius: 6px; padding: 14px;
@@ -387,11 +574,12 @@
   .comp-bar-wrap { flex: 1; height: 2px; background: var(--elev); margin: 0 8px; }
   .comp-bar { height: 100%; background: var(--ink-3); }
   .comp-bar.sel { background: var(--signal); }
-  .empty { padding: 36px 16px; text-align: center; color: var(--ink-3); font-family: var(--font-mono); font-size: 11.5px; }
+  .empty { padding: 32px 16px; text-align: center; color: var(--ink-3); font-family: var(--font-mono); font-size: 11.5px; }
 </style>
 </head>
 <body>
 <div class="console">
+  <!-- 52px Topbar -->
   <header class="topbar">
     <div class="brand-cluster">
       <div class="brand-mark">
@@ -402,19 +590,27 @@
           <circle cx="19.5" cy="12" r="2.5" fill="#F97316"/>
         </svg>
         <span>muxgate</span>
-        <span id="version-badge" class="brand-ver">0.1.1</span>
+        <span id="version-badge" class="brand-ver">0.2.0</span>
       </div>
       <span class="v-sep"></span>
       <span class="mode-led"><span id="mode-dot" class="led led-signal"></span><span id="mode-text">DRY-RUN</span></span>
+      <span class="v-sep"></span>
+      <span class="mode-led"><span id="sse-dot" class="led led-off"></span><span id="sse-label">SSE CONNECTING</span></span>
     </div>
 
     <div class="top-actions">
+      <select id="project-filter" class="proj-select" onchange="onProjectFilterChange()" title="Filter by Project Tenant">
+        <option value="">All Projects</option>
+      </select>
+      <button class="btn" onclick="openProjectDrawer()">+ Project</button>
+      <a class="btn" href="/openapi.yaml" target="_blank">OpenAPI</a>
       <a class="btn" href="/metrics" target="_blank">Metrics</a>
       <button class="btn" onclick="refreshAll()">Refresh</button>
       <button class="btn btn-solid" onclick="openDrawer()">+ Run Dry-Run</button>
     </div>
   </header>
 
+  <!-- 4-Column Shared-Hairline Telemetry Ledger Strip -->
   <section class="telemetry-strip">
     <div class="cell">
       <div class="cell-hdr"><span>Live Spend</span><span id="kpi-reserved">RESV $0.00</span></div>
@@ -429,7 +625,7 @@
     </div>
 
     <div class="cell">
-      <div class="cell-hdr"><span>Daily USD Guard</span><span id="kpi-daily-cap">CAP $50.00</span></div>
+      <div class="cell-hdr"><span id="kpi-guard-lbl">Daily USD Guard</span><span id="kpi-daily-cap">CAP $50.00</span></div>
       <div class="cell-val" id="kpi-daily-rem">$50.00</div>
       <div>
         <div class="rail-track"><div id="budget-gauge" class="rail-fill" style="width:2%"></div></div>
@@ -444,67 +640,251 @@
     </div>
   </section>
 
-  <main class="workspace">
-    <section class="pane">
-      <div class="pane-bar">
-        <div class="pane-title">
-          <span>Async Job Ledger</span>
-          <span id="queue-count" class="pane-meta">(0)</span>
+  <!-- Crisp 4-Tab Hairline Console Bar -->
+  <nav class="console-tabs" aria-label="Console views">
+    <div class="tab-list">
+      <button class="ctab active" data-tab="jobs" onclick="switchTab('jobs', this)">
+        <span>Jobs &amp; Live SSE</span><span class="tab-badge" id="badge-jobs">0</span>
+      </button>
+      <button class="ctab" data-tab="batch" onclick="switchTab('batch', this)">
+        <span>Batch &amp; Manifest</span><span class="tab-badge" id="badge-batches">0</span>
+      </button>
+      <button class="ctab" data-tab="vault" onclick="switchTab('vault', this)">
+        <span>Asset Vault</span><span class="tab-badge" id="badge-assets">0</span>
+      </button>
+      <button class="ctab" data-tab="telemetry" onclick="switchTab('telemetry', this)">
+        <span>Telemetry &amp; Webhooks</span><span class="tab-badge" id="badge-webhooks">0</span>
+      </button>
+    </div>
+    <div class="sse-ticker" id="sse-last-frame">
+      <span class="led led-emerald" style="opacity:0.7"></span>
+      <span>/v1/events awaiting live signal...</span>
+    </div>
+  </nav>
+
+  <!-- TAB 1: JOBS & LIVE SSE -->
+  <div id="tab-jobs" class="tab-panel active">
+    <main class="workspace">
+      <section class="pane">
+        <div class="pane-bar">
+          <div class="pane-title">
+            <span>Async Job Ledger</span>
+            <span id="queue-count" class="pane-meta">(0)</span>
+          </div>
+          <div class="seg-tabs">
+            <button class="seg active" onclick="setFilter('', this)">All</button>
+            <button class="seg" onclick="setFilter('video', this)">Video</button>
+            <button class="seg" onclick="setFilter('image', this)">Image</button>
+            <button class="seg" onclick="setFilter('audio', this)">Audio</button>
+          </div>
         </div>
+
+        <div class="ledger-wrap">
+          <table>
+            <colgroup>
+              <col class="c-prev" />
+              <col class="c-prompt" />
+              <col class="c-model" />
+              <col class="c-state" />
+              <col class="c-cost" />
+              <col class="c-lat" />
+            </colgroup>
+            <thead>
+              <tr>
+                <th>Asset</th>
+                <th>Prompt / Key</th>
+                <th>Route</th>
+                <th>Signal</th>
+                <th class="num">Ledger</th>
+                <th class="num">Time</th>
+              </tr>
+            </thead>
+            <tbody id="jobs-tbody">
+              <tr><td colspan="6" class="empty">Loading ledger...</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div id="job-inspector" class="inspector" style="display:none">
+          <div class="monitor" id="inspector-media"></div>
+          <div id="inspector-meta" style="min-width:0"></div>
+        </div>
+      </section>
+
+      <aside class="rail">
+        <div class="pane-bar">
+          <div class="pane-title">Provider Routing Matrix</div>
+          <span class="pane-meta" id="prov-summary">0/10 ready</span>
+        </div>
+        <div class="prov-matrix" id="provider-grid"></div>
+
+        <div class="pane-bar">
+          <div class="pane-title">Fallback Signal Chains</div>
+          <span class="pane-meta">429 · 5xx</span>
+        </div>
+        <div class="chains" id="fallback-chains"></div>
+
+        <div class="pane-bar">
+          <div class="pane-title"><span class="led led-emerald"></span>Live SSE Wire</div>
+          <span class="pane-meta" id="sse-count">0 frames</span>
+        </div>
+        <div class="sse-feed" id="sse-feed">
+          <div class="sub-line">Subscribed to /v1/events stream...</div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- TAB 2: BATCH & SHOT-MANIFEST.JSON -->
+  <div id="tab-batch" class="tab-panel">
+    <main class="workspace-half">
+      <section class="pane">
+        <div class="pane-bar">
+          <div class="pane-title">shot-manifest.json v1.0 Matrix Runner</div>
+          <span class="pane-meta">ClipForge · HotClip · Dramake · CutBridge</span>
+        </div>
+        <div class="pad">
+          <div class="row-3">
+            <div class="field">
+              <label>Default Model</label>
+              <select id="b-model">
+                <option value="seedance-2.5">seedance-2.5</option>
+                <option value="kling-3.0">kling-3.0</option>
+                <option value="wan-3.0">wan-3.0</option>
+                <option value="veo-3.1">veo-3.1</option>
+                <option value="comfyui/wan2.1">comfyui/wan2.1</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Concurrency (1–16)</label>
+              <input id="b-concurrency" type="number" min="1" max="16" value="4" />
+            </div>
+            <div class="field">
+              <label>Max Batch USD Cap</label>
+              <input id="b-max-cost" type="number" step="0.5" value="8.00" />
+            </div>
+          </div>
+          <div class="row-2">
+            <div class="field">
+              <label>Resolution</label>
+              <select id="b-res">
+                <option value="1080p" selected>1080p</option>
+                <option value="720p">720p</option>
+                <option value="480p">480p</option>
+              </select>
+            </div>
+            <div class="field" style="justify-content:center;padding-top:16px">
+              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;text-transform:none;letter-spacing:0;font-family:var(--font-sans);font-size:12px;color:var(--ink)">
+                <input id="b-audio" type="checkbox" checked style="accent-color:#F97316" />
+                Include Synchronized Audio
+              </label>
+            </div>
+          </div>
+          <div class="field">
+            <label>shot-manifest.json Payload</label>
+            <textarea id="b-manifest-json" class="code-editor"></textarea>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px">
+            <button class="btn btn-solid" style="height:34px;padding:0 16px" onclick="runManifestBatch()">Run Manifest Batch</button>
+            <button class="btn" style="height:34px" onclick="resetSampleManifest()">Load 4-Shot Sample</button>
+            <span id="batch-run-status" class="pane-meta" style="margin-left:auto"></span>
+          </div>
+        </div>
+      </section>
+
+      <section class="pane">
+        <div class="pane-bar">
+          <div class="pane-title">Batch Ledger &amp; Resolved Manifest</div>
+          <span class="pane-meta" id="batch-count-lbl">0 batches</span>
+        </div>
+        <div id="batch-list" style="max-height:240px;overflow-y:auto;border-bottom:1px solid var(--hairline)">
+          <div class="empty">No batches yet · run the shot-manifest.json sample on the left</div>
+        </div>
+        <div id="batch-detail" class="pad" style="flex:1;overflow-y:auto">
+          <div class="empty">Select a batch to inspect progress &amp; resolved /assets/... URIs</div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- TAB 3: ASSET VAULT -->
+  <div id="tab-vault" class="tab-panel">
+    <div class="vault-toolbar">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <input id="vault-search" class="search-input" placeholder="Search SHA-256, prompt, filename, model..." oninput="refreshAssets()" />
         <div class="seg-tabs">
-          <button class="seg active" onclick="setFilter('', this)">All</button>
-          <button class="seg" onclick="setFilter('video', this)">Video</button>
-          <button class="seg" onclick="setFilter('image', this)">Image</button>
-          <button class="seg" onclick="setFilter('audio', this)">Audio</button>
+          <button class="seg active" onclick="setVaultSource('', this)">All</button>
+          <button class="seg" onclick="setVaultSource('upload', this)">Uploaded</button>
+          <button class="seg" onclick="setVaultSource('generated', this)">Generated</button>
         </div>
       </div>
-
-      <div class="ledger-wrap">
-        <table>
-          <colgroup>
-            <col class="c-prev" />
-            <col class="c-prompt" />
-            <col class="c-model" />
-            <col class="c-state" />
-            <col class="c-cost" />
-            <col class="c-lat" />
-          </colgroup>
-          <thead>
-            <tr>
-              <th>Asset</th>
-              <th>Prompt / Key</th>
-              <th>Route</th>
-              <th>Signal</th>
-              <th class="num">Ledger</th>
-              <th class="num">Time</th>
-            </tr>
-          </thead>
-          <tbody id="jobs-tbody">
-            <tr><td colspan="6" class="empty">Loading ledger...</td></tr>
-          </tbody>
-        </table>
+      <div style="display:flex;align-items:center;gap:8px">
+        <input id="vault-file-input" type="file" style="display:none" onchange="uploadVaultFile(this)" />
+        <button class="btn btn-solid" onclick="document.getElementById('vault-file-input').click()">+ Upload Reference Asset</button>
+        <span id="vault-upload-msg" class="pane-meta"></span>
       </div>
+    </div>
+    <div id="vault-grid" class="vault-grid">
+      <div class="empty" style="grid-column:1/-1">Loading Asset Vault...</div>
+    </div>
+  </div>
 
-      <div id="job-inspector" class="inspector" style="display:none">
-        <div class="monitor" id="inspector-media"></div>
-        <div id="inspector-meta" style="min-width:0"></div>
-      </div>
-    </section>
+  <!-- TAB 4: TELEMETRY & WEBHOOKS -->
+  <div id="tab-telemetry" class="tab-panel">
+    <div class="telemetry-stack">
+      <section class="pane" style="border-bottom:1px solid var(--hairline)">
+        <div class="pane-bar">
+          <div class="pane-title">Provider Runtime Telemetry</div>
+          <span class="pane-meta" id="tel-summary">0 requests</span>
+        </div>
+        <div class="ledger-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:150px">Provider</th>
+                <th style="width:110px">State</th>
+                <th class="num" style="width:90px">Requests</th>
+                <th class="num" style="width:150px">Success Rate</th>
+                <th class="num" style="width:96px">P50 Lat</th>
+                <th class="num" style="width:96px">P95 Lat</th>
+                <th class="num" style="width:110px">Spend USD</th>
+                <th class="num" style="width:110px">Saved USD</th>
+                <th class="num" style="width:100px">Fallbacks</th>
+              </tr>
+            </thead>
+            <tbody id="telemetry-tbody">
+              <tr><td colspan="9" class="empty">Loading telemetry...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
 
-    <aside class="rail">
-      <div class="pane-bar">
-        <div class="pane-title">Provider Routing Matrix</div>
-        <span class="pane-meta" id="prov-summary">0/10 ready</span>
-      </div>
-      <div class="prov-matrix" id="provider-grid"></div>
-
-      <div class="pane-bar">
-        <div class="pane-title">Fallback Signal Chains</div>
-        <span class="pane-meta">429 · 5xx</span>
-      </div>
-      <div class="chains" id="fallback-chains"></div>
-    </aside>
-  </main>
+      <section class="pane" style="flex:1">
+        <div class="pane-bar">
+          <div class="pane-title">HMAC-SHA256 Webhook Delivery Ledger</div>
+          <span class="pane-meta" id="wh-summary">X-MuxGate-Signature-256 · 3x exponential retry</span>
+        </div>
+        <div class="ledger-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:180px">Event</th>
+                <th>Target Endpoint</th>
+                <th style="width:115px">Project</th>
+                <th style="width:120px">Delivery</th>
+                <th style="width:140px">HMAC Signature</th>
+                <th class="num" style="width:90px">Attempts</th>
+                <th class="num" style="width:84px">Latency</th>
+              </tr>
+            </thead>
+            <tbody id="webhooks-tbody">
+              <tr><td colspan="7" class="empty">No webhook deliveries yet</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </div>
 </div>
 
 <!-- Dry-Run & Cost Estimator Slide-over -->
@@ -564,6 +944,17 @@
         </div>
       </div>
 
+      <div class="row-2">
+        <div class="field">
+          <label>Project Tenant</label>
+          <input id="f-project" type="text" placeholder="default" />
+        </div>
+        <div class="field">
+          <label>Reference Asset ID</label>
+          <input id="f-ref-asset" type="text" placeholder="asset_<sha256> (optional)" />
+        </div>
+      </div>
+
       <div class="est-box">
         <div class="cell-hdr" style="margin-bottom:4px"><span>Pre-Flight Estimate</span><span id="est-provider">—</span></div>
         <div class="est-num" id="est-price">$0.0000</div>
@@ -581,17 +972,89 @@
   </div>
 </div>
 
+<!-- Project Tenant Slide-over -->
+<div id="proj-backdrop" class="backdrop" onclick="if(event.target===this) closeProjectDrawer()">
+  <div class="drawer">
+    <div class="drawer-hdr">
+      <div class="pane-title" style="color:var(--ink)">Multi-Project Tenant &amp; Quota</div>
+      <button class="btn btn-xs" onclick="closeProjectDrawer()">Esc</button>
+    </div>
+    <div class="drawer-body">
+      <div class="row-2">
+        <div class="field">
+          <label>Project ID</label>
+          <input id="p-id" placeholder="e.g. studio-tokyo" />
+        </div>
+        <div class="field">
+          <label>Display Name</label>
+          <input id="p-name" placeholder="Tokyo Commercials" />
+        </div>
+      </div>
+      <div class="row-3">
+        <div class="field">
+          <label>Daily USD Cap</label>
+          <input id="p-daily" type="number" step="1" value="25" />
+        </div>
+        <div class="field">
+          <label>Monthly USD Cap</label>
+          <input id="p-monthly" type="number" step="10" value="300" />
+        </div>
+        <div class="field">
+          <label>Per-Job Cap</label>
+          <input id="p-perjob" type="number" step="0.5" value="5" />
+        </div>
+      </div>
+      <div class="field">
+        <label>Optional Webhook URL</label>
+        <input id="p-webhook" placeholder="https://studio.example.com/hooks/muxgate" />
+      </div>
+      <div class="field">
+        <label>Optional Webhook HMAC Secret</label>
+        <input id="p-secret" type="password" placeholder="whsec_..." />
+      </div>
+      <button class="btn btn-solid" style="height:34px;justify-content:center" onclick="createProject()">Create / Update Project</button>
+      <div id="proj-feedback" class="est-box mono" style="display:none;font-size:11px;white-space:pre-wrap;color:var(--ink-2)"></div>
+      <div class="pane-title" style="margin-top:6px">Active Project Quotas</div>
+      <div id="proj-list-drawer" style="display:flex;flex-direction:column;gap:8px"></div>
+    </div>
+  </div>
+</div>
+
 <script>
 const PROVIDER_LABELS = {
   comfyui: 'ComfyUI', fal: 'Fal.ai', kling: 'Kling', minimax: 'MiniMax',
   mock: 'Mock', openai: 'OpenAI', replicate: 'Replicate', seedance: 'Seedance',
   veo: 'Veo', wan: 'Wan'
 };
+const SAMPLE_MANIFEST = {
+  schema_version: "1.0",
+  source_tool: "clipforge",
+  title: "Tokyo Midnight Launch Spot",
+  fps: 30,
+  aspect_ratio: "16:9",
+  tracks: [{ id: "v1", kind: "video", name: "V1 Main" }],
+  shots: [
+    { id: "shot-001", title: "Opening Rain", source_uri: "", source_in_s: 0, source_out_s: 5, timeline_in_s: 0, timeline_out_s: 5, speed: 1, transition_in: "cut", transition_out: "cut", prompt: "Cinematic dolly shot of neon rain reflecting on wet Tokyo asphalt at midnight, anamorphic lens flare", hook: "Midnight arrival", score: 0.94, subtitles: [] },
+    { id: "shot-002", title: "Chronograph Macro", source_uri: "", source_in_s: 0, source_out_s: 5, timeline_in_s: 5, timeline_out_s: 10, speed: 1, transition_in: "cut", transition_out: "cut", prompt: "Macro product turntable of sapphire mechanical chronograph watch under tungsten rim lighting", hook: null, score: 0.91, subtitles: [] },
+    { id: "shot-003", title: "Fjord Aerial", source_uri: "", source_in_s: 0, source_out_s: 5, timeline_in_s: 10, timeline_out_s: 15, speed: 1, transition_in: "cut", transition_out: "cut", prompt: "Aerial drone push-in over glacial fjord waterfall at blue hour with drifting mist", hook: null, score: 0.89, subtitles: [] },
+    { id: "shot-004", title: "Opening Reprise (Cache Hit)", source_uri: "", source_in_s: 0, source_out_s: 5, timeline_in_s: 15, timeline_out_s: 20, speed: 1, transition_in: "cut", transition_out: "cut", prompt: "Cinematic dolly shot of neon rain reflecting on wet Tokyo asphalt at midnight, anamorphic lens flare", hook: "Outro callback", score: 0.92, subtitles: [] }
+  ]
+};
+
 let allModels = [];
 let currentFilter = '';
+let currentProject = '';
+let vaultSourceFilter = '';
 let jobsCache = [];
+let batchesCache = [];
+let assetsCache = [];
+let projectsCache = [];
 let selectedJobId = null;
+let selectedBatchId = null;
 let gatewayMode = 'dry-run';
+let sseSource = null;
+let sseLog = [];
+let sseTimer = null;
 
 async function fetchJSON(url, opts) {
   const res = await fetch(url, opts);
@@ -606,21 +1069,107 @@ function fmtUSD(v) {
 function esc(s) {
   return String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
+function fmtBytes(n) {
+  n = Number(n || 0);
+  if (n >= 1048576) return (n / 1048576).toFixed(2) + ' MB';
+  return (n / 1024).toFixed(1) + ' KB';
+}
+
+function switchTab(name, btn) {
+  document.querySelectorAll('.ctab').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  const targetBtn = btn || document.querySelector(`.ctab[data-tab="${name}"]`);
+  if (targetBtn) targetBtn.classList.add('active');
+  const panel = document.getElementById('tab-' + name);
+  if (panel) panel.classList.add('active');
+  if (name === 'batch') refreshBatches();
+  if (name === 'vault') refreshAssets();
+  if (name === 'telemetry') refreshTelemetryAndWebhooks();
+}
+
+function connectSSE() {
+  if (sseSource) { sseSource.close(); sseSource = null; }
+  const url = '/v1/events' + (currentProject ? ('?project=' + encodeURIComponent(currentProject)) : '');
+  const dot = document.getElementById('sse-dot');
+  const lbl = document.getElementById('sse-label');
+  try {
+    sseSource = new EventSource(url);
+    const onEvt = (evType) => (e) => {
+      let payload = {};
+      try { payload = JSON.parse(e.data); } catch (_) {}
+      if (evType === 'connected') {
+        dot.className = 'led led-emerald';
+        lbl.textContent = 'SSE LIVE';
+      }
+      pushSSEFrame(evType, payload);
+      if (evType !== 'connected') {
+        clearTimeout(sseTimer);
+        sseTimer = setTimeout(refreshAll, 220);
+      }
+    };
+    ['connected','job.created','job.updated','job.succeeded','job.failed','job.cancelled','batch.created','batch.progress','batch.completed','budget.rejected','webhook.delivered','webhook.failed','asset.uploaded','asset.deleted','project.created'].forEach(t => {
+      sseSource.addEventListener(t, onEvt(t));
+    });
+    sseSource.onerror = () => {
+      dot.className = 'led led-signal';
+      lbl.textContent = 'SSE RETRY';
+    };
+  } catch (err) {
+    dot.className = 'led led-off';
+    lbl.textContent = 'SSE OFF';
+  }
+}
+
+function pushSSEFrame(type, payload) {
+  const ts = new Date().toTimeString().slice(0, 8);
+  const idHint = payload?.data?.id || payload?.id || payload?.project_id || '';
+  sseLog.unshift({ type, ts, hint: idHint });
+  if (sseLog.length > 25) sseLog.pop();
+  document.getElementById('sse-count').textContent = sseLog.length + ' frames';
+  const dotCls = type.includes('failed') || type.includes('rejected') ? 'led-crimson' : (type.includes('succeeded') || type.includes('completed') || type.includes('delivered') || type === 'connected' ? 'led-emerald' : 'led-signal');
+  document.getElementById('sse-last-frame').innerHTML = `<span class="led ${dotCls}"></span><span>${esc(type)}</span><span style="color:var(--ink-2)">${esc(idHint)}</span><span>${ts}</span>`;
+  document.getElementById('sse-feed').innerHTML = sseLog.slice(0, 8).map(f => {
+    const dc = f.type.includes('failed') || f.type.includes('rejected') ? 'led-crimson' : (f.type.includes('succeeded') || f.type.includes('completed') || f.type.includes('delivered') || f.type === 'connected' ? 'led-emerald' : 'led-signal');
+    return `<div class="sse-row">
+      <span style="display:inline-flex;align-items:center;gap:6px;min-width:0;overflow:hidden;text-overflow:ellipsis"><span class="led ${dc}"></span><span style="color:var(--ink-2)">${esc(f.type)}</span><span style="color:var(--ink-3)">${esc(String(f.hint).slice(0, 14))}</span></span>
+      <span style="color:var(--ink-3);flex-shrink:0">${f.ts}</span>
+    </div>`;
+  }).join('');
+}
+
+function onProjectFilterChange() {
+  currentProject = document.getElementById('project-filter').value;
+  connectSSE();
+  refreshAll();
+}
 
 async function refreshAll() {
+  const projQS = currentProject ? ('&project=' + encodeURIComponent(currentProject)) : '';
+  const projOnlyQS = currentProject ? ('?project=' + encodeURIComponent(currentProject)) : '';
   try {
-    const [health, budget, provs, jobsResp, modelsResp] = await Promise.all([
+    const [health, budget, provs, jobsResp, modelsResp, projResp, batchesResp, assetsResp, statsResp, whResp] = await Promise.all([
       fetchJSON('/healthz'),
-      fetchJSON('/v1/budget'),
+      fetchJSON('/v1/budget' + projOnlyQS),
       fetchJSON('/v1/providers'),
-      fetchJSON('/v1/media/jobs?limit=30' + (currentFilter ? '&modality=' + currentFilter : '')),
-      allModels.length ? Promise.resolve({data: allModels}) : fetchJSON('/v1/models')
+      fetchJSON('/v1/media/jobs?limit=40' + (currentFilter ? '&modality=' + currentFilter : '') + projQS),
+      allModels.length ? Promise.resolve({data: allModels}) : fetchJSON('/v1/models'),
+      fetchJSON('/v1/projects'),
+      fetchJSON('/v1/media/batches?limit=25' + projQS),
+      fetchJSON('/v1/assets?limit=60' + projQS),
+      fetchJSON('/v1/providers/stats'),
+      fetchJSON('/v1/webhooks/deliveries?limit=40' + projQS)
     ]);
+
     gatewayMode = health.mode || 'live';
-    document.getElementById('version-badge').textContent = health.version || '0.1.1';
+    document.getElementById('version-badge').textContent = health.version || '0.2.0';
     document.getElementById('mode-text').textContent = gatewayMode.toUpperCase();
     document.getElementById('mode-dot').className = 'led ' + (gatewayMode === 'live' ? 'led-emerald' : 'led-signal');
 
+    // Sync project filter dropdown
+    projectsCache = projResp.data || [];
+    syncProjectSelect(projectsCache);
+
+    // KPI strip
     document.getElementById('kpi-spend').textContent = fmtUSD(budget.daily_spent_usd);
     document.getElementById('kpi-reserved').textContent = 'RESV ' + fmtUSD(budget.reserved_usd);
     document.getElementById('kpi-monthly').textContent = 'Monthly ' + fmtUSD(budget.monthly_spent_usd);
@@ -634,6 +1183,7 @@ async function refreshAll() {
     document.getElementById('kpi-hits').textContent = (budget.cache_hits || 0) + ' hits · ' + (budget.cache_misses || 0) + ' misses';
     document.getElementById('kpi-vcr').textContent = (budget.vcr_replays || 0) + ' VCR';
 
+    document.getElementById('kpi-guard-lbl').textContent = currentProject ? ('Project Cap · ' + currentProject) : 'Daily USD Guard';
     const cap = budget.daily_limit_usd || 0;
     document.getElementById('kpi-daily-cap').textContent = cap > 0 ? ('CAP ' + fmtUSD(cap)) : 'UNLIMITED';
     document.getElementById('kpi-daily-rem').textContent = cap > 0 ? fmtUSD(budget.daily_remaining_usd) : '∞';
@@ -649,16 +1199,47 @@ async function refreshAll() {
     document.getElementById('kpi-dry-count').textContent = (budget.dry_run_jobs || 0) + ' dry-run';
     document.getElementById('kpi-fallbacks').textContent = (budget.fallback_recoveries || 0) + ' fallbacks';
 
-    renderProviders(provs);
+    // Tab counters
     jobsCache = jobsResp.data || [];
+    batchesCache = batchesResp.data || [];
+    assetsCache = assetsResp.data || [];
+    document.getElementById('badge-jobs').textContent = jobsCache.length;
+    document.getElementById('badge-batches').textContent = batchesCache.length;
+    document.getElementById('badge-assets').textContent = assetsCache.length;
+    document.getElementById('badge-webhooks').textContent = (whResp.data || []).length;
     document.getElementById('queue-count').textContent = '(' + jobsCache.length + ')';
+
+    renderProviders(provs);
     renderJobs(jobsCache);
+    renderBatches(batchesCache);
+    renderAssets(assetsCache);
+    renderTelemetry(statsResp);
+    renderWebhooks(whResp.data || []);
 
     if (!allModels.length && modelsResp.data) {
       allModels = modelsResp.data;
       syncModelsByModality();
     }
   } catch (e) { console.error(e); }
+}
+
+function syncProjectSelect(list) {
+  const sel = document.getElementById('project-filter');
+  const prev = currentProject;
+  sel.innerHTML = '<option value="">All Projects (' + list.length + ')</option>' +
+    list.map(p => `<option value="${esc(p.id)}">${esc(p.id)} · $${Number(p.daily_limit_usd || 0).toFixed(0)}/d</option>`).join('');
+  sel.value = prev;
+  const drawerList = document.getElementById('proj-list-drawer');
+  if (drawerList) {
+    drawerList.innerHTML = list.map(p => `
+      <div class="est-box" style="padding:10px 12px">
+        <div class="batch-row">
+          <span class="mono" style="color:var(--ink);font-weight:600">${esc(p.id)}</span>
+          <span class="mono" style="color:var(--emerald);font-size:11px">saved ${fmtUSD(p.budget?.saved_usd)}</span>
+        </div>
+        <div class="sub-line" style="margin-top:4px">${esc(p.name)} · daily ${fmtUSD(p.budget?.daily_spent_usd)} / ${fmtUSD(p.daily_limit_usd)} · ${p.budget?.total_jobs || 0} jobs</div>
+      </div>`).join('');
+  }
 }
 
 function renderProviders(provs) {
@@ -719,6 +1300,7 @@ function renderJobs(jobs) {
       : j.fallback_used ? '<span class="tag tag-fb">FALLBACK</span>'
       : j.vcr_replayed ? '<span class="tag">VCR</span>'
       : j.dry_run ? '<span class="tag">DRY-RUN</span>' : '';
+    const projBadge = j.project_id && j.project_id !== 'default' ? (' · ' + esc(j.project_id)) : '';
 
     const ledger = j.cache_hit
       ? `<div class="cost-main">$0.0000</div><div class="cost-saved">−${fmtUSD(j.saved_usd)} saved</div>`
@@ -728,7 +1310,7 @@ function renderJobs(jobs) {
       <td>${prev}</td>
       <td>
         <div class="prompt-line">${esc(j.request?.prompt || '')}</div>
-        <div class="sub-line">${esc(j.id)} · ${esc(j.modality)} · ${esc((j.cache_key || '').slice(0, 10))}</div>
+        <div class="sub-line">${esc(j.id)} · ${esc(j.modality)} · ${esc((j.cache_key || '').slice(0, 10))}${projBadge}</div>
       </td>
       <td>
         <div class="model-line">${esc(j.model)}</div>
@@ -770,6 +1352,7 @@ function renderInspector(j) {
         <strong>${esc(j.id)}</strong>
         <span style="color:var(--ink-3)">/</span>
         <span>${esc(j.model)}</span>
+        <span class="tag tag-proj">${esc(j.project_id || 'default')}</span>
         ${j.cache_hit ? '<span class="tag tag-hit">CACHE HIT</span>' : ''}
       </div>
       <div style="display:flex;gap:6px">
@@ -781,11 +1364,270 @@ function renderInspector(j) {
     <div class="spec-grid">
       <div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><span class="spec-k">KEY</span><span class="spec-v">${esc((j.cache_key || '').slice(0, 28))}…</span></div>
       <div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><span class="spec-k">VAULT</span><span class="spec-v">${a ? esc(a.url) : '—'}</span></div>
-      <div><span class="spec-k">FORMAT</span><span class="spec-v">${a ? esc(a.content_type) + ' · ' + (a.size_bytes/1024).toFixed(1) + ' KB' : '—'}</span></div>
+      <div><span class="spec-k">FORMAT</span><span class="spec-v">${a ? esc(a.content_type) + ' · ' + fmtBytes(a.size_bytes) : '—'}</span></div>
       <div><span class="spec-k">SAVED</span><span class="spec-v" style="color:${j.saved_usd > 0 ? 'var(--emerald)' : 'var(--ink-2)'}">${fmtUSD(j.saved_usd)}</span></div>
     </div>`;
 }
 
+/* ---- TAB 2: BATCH & MANIFEST ---- */
+function resetSampleManifest() {
+  document.getElementById('b-manifest-json').value = JSON.stringify(SAMPLE_MANIFEST, null, 2);
+}
+
+async function runManifestBatch() {
+  const stEl = document.getElementById('batch-run-status');
+  stEl.style.color = 'var(--ink-2)';
+  stEl.textContent = 'Running bounded matrix...';
+  try {
+    const manifest = JSON.parse(document.getElementById('b-manifest-json').value);
+    const maxCostVal = Number(document.getElementById('b-max-cost').value);
+    const body = {
+      manifest,
+      model: document.getElementById('b-model').value,
+      resolution: document.getElementById('b-res').value,
+      audio: document.getElementById('b-audio').checked,
+      concurrency: Number(document.getElementById('b-concurrency').value || 4),
+      max_cost_usd: Number.isFinite(maxCostVal) ? maxCostVal : undefined,
+      project_id: currentProject || undefined,
+      wait: true
+    };
+    const batch = await fetchJSON('/v1/media/batches/from-manifest', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(body)
+    });
+    selectedBatchId = batch.id;
+    stEl.style.color = batch.status === 'completed' ? 'var(--emerald)' : 'var(--signal)';
+    stEl.textContent = `${batch.id} · ${batch.status} (${batch.succeeded}/${batch.total}, ${batch.cached} cached, saved ${fmtUSD(batch.saved_usd)})`;
+    await refreshAll();
+  } catch (e) {
+    stEl.style.color = 'var(--crimson)';
+    stEl.textContent = 'Error: ' + e.message;
+  }
+}
+
+async function refreshBatches() {
+  const qs = currentProject ? ('?project=' + encodeURIComponent(currentProject)) : '';
+  const resp = await fetchJSON('/v1/media/batches' + qs);
+  batchesCache = resp.data || [];
+  renderBatches(batchesCache);
+}
+
+function renderBatches(list) {
+  document.getElementById('batch-count-lbl').textContent = list.length + (list.length === 1 ? ' batch' : ' batches');
+  const el = document.getElementById('batch-list');
+  if (!list.length) {
+    el.innerHTML = '<div class="empty">No batches yet · run the shot-manifest.json sample on the left</div>';
+    document.getElementById('batch-detail').innerHTML = '<div class="empty">Select a batch to inspect progress &amp; resolved /assets/... URIs</div>';
+    return;
+  }
+  if (!selectedBatchId || !list.find(x => x.id === selectedBatchId)) {
+    selectedBatchId = list[0].id;
+  }
+  el.innerHTML = list.map(b => {
+    const pct = b.total > 0 ? Math.round((b.completed / b.total) * 100) : 0;
+    const ledCls = b.status === 'completed' ? 'led-emerald' : (b.status === 'failed' ? 'led-crimson' : 'led-signal');
+    return `<div class="batch-card ${b.id === selectedBatchId ? 'selected' : ''}" onclick="selectBatch('${esc(b.id)}')">
+      <div class="batch-row">
+        <div style="display:flex;align-items:center;gap:8px;min-width:0">
+          <span class="led ${ledCls}"></span>
+          <strong style="font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(b.name || b.id)}</strong>
+          <span class="tag">${esc(b.source)}</span>
+          ${b.budget_tripped ? '<span class="tag tag-err">CAP TRIPPED</span>' : ''}
+        </div>
+        <span class="mono" style="font-size:11px;color:var(--emerald)">−${fmtUSD(b.saved_usd)}</span>
+      </div>
+      <div class="rail-track" style="margin:7px 0 5px"><div class="rail-fill ${b.status === 'completed' ? 'emerald' : (b.failed > 0 ? 'danger' : '')}" style="width:${pct}%"></div></div>
+      <div class="batch-row sub-line">
+        <span>${esc(b.id)} · ${b.succeeded}/${b.total} ok · ${b.cached} cached · ${b.failed} failed · c=${b.concurrency}</span>
+        <span>${b.latency_ms ? b.latency_ms + 'ms' : '—'}</span>
+      </div>
+    </div>`;
+  }).join('');
+
+  renderBatchDetail(list.find(x => x.id === selectedBatchId));
+}
+
+function selectBatch(id) {
+  selectedBatchId = id;
+  renderBatches(batchesCache);
+}
+
+function renderBatchDetail(b) {
+  const el = document.getElementById('batch-detail');
+  if (!b) return;
+  const resolvedStr = b.resolved_manifest ? JSON.stringify(b.resolved_manifest, null, 2) : '// Batch still running...';
+  el.innerHTML = `
+    <div class="batch-row">
+      <div class="pane-title">Items (${b.completed}/${b.total})</div>
+      <div style="display:flex;gap:6px">
+        <button class="btn btn-xs" onclick="copyText(document.getElementById('resolved-manifest-pre').textContent, this)">Copy Resolved Manifest</button>
+        <a class="btn btn-xs" href="/v1/media/batches/${esc(b.id)}/manifest" target="_blank">Export JSON ↗</a>
+      </div>
+    </div>
+    <div style="border:1px solid var(--hairline);border-radius:5px;overflow:hidden">
+      ${(b.items || []).map(it => `
+        <div class="batch-row" style="padding:7px 10px;border-bottom:1px solid var(--hairline);font-size:11.5px">
+          <span class="mono" style="display:flex;align-items:center;gap:7px">
+            <span class="led ${it.status === 'succeeded' ? 'led-emerald' : (it.status === 'failed' ? 'led-crimson' : 'led-signal')}"></span>
+            <strong style="color:var(--ink)">${esc(it.id)}</strong>
+            <span style="color:var(--ink-3)">${esc(it.model || '')}</span>
+            ${it.cache_hit ? '<span class="tag tag-hit">CACHED</span>' : ''}
+            ${it.error ? '<span style="color:var(--crimson)">' + esc(it.error) + '</span>' : ''}
+          </span>
+          <span class="mono" style="color:var(--ink-2)">${it.asset_url ? `<a href="${esc(it.asset_url)}" target="_blank" style="text-decoration:underline">${esc(it.asset_url)}</a>` : '—'}</span>
+        </div>`).join('')}
+    </div>
+    <div class="pane-title" style="margin-top:4px">Resolved shot-manifest.json (/assets/... URIs)</div>
+    <pre id="resolved-manifest-pre" class="code-out">${esc(resolvedStr)}</pre>
+  `;
+}
+
+/* ---- TAB 3: ASSET VAULT ---- */
+function setVaultSource(src, btn) {
+  vaultSourceFilter = src;
+  btn.parentElement.querySelectorAll('.seg').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  refreshAssets();
+}
+
+async function refreshAssets() {
+  const q = document.getElementById('vault-search')?.value || '';
+  const params = new URLSearchParams({ limit: '80' });
+  if (q) params.set('q', q);
+  if (vaultSourceFilter) params.set('source', vaultSourceFilter);
+  if (currentProject) params.set('project', currentProject);
+  const resp = await fetchJSON('/v1/assets?' + params.toString());
+  assetsCache = resp.data || [];
+  document.getElementById('badge-assets').textContent = assetsCache.length;
+  renderAssets(assetsCache);
+}
+
+function renderAssets(list) {
+  const grid = document.getElementById('vault-grid');
+  if (!list.length) {
+    grid.innerHTML = '<div class="empty" style="grid-column:1/-1">Vault empty · run a dry-run job or upload a reference asset above</div>';
+    return;
+  }
+  grid.innerHTML = list.map(a => {
+    let mediaHtml = '<span class="pane-meta">BINARY</span>';
+    if (a.modality === 'image') mediaHtml = `<img src="${esc(a.url)}" alt="${esc(a.id)}" />`;
+    else if (a.modality === 'video') mediaHtml = `<video src="${esc(a.url)}" muted loop playsinline autoplay></video>`;
+    else if (a.modality === 'audio') mediaHtml = `<audio src="${esc(a.url)}" controls></audio>`;
+
+    const isUpload = a.source === 'upload';
+    return `<div class="asset-card">
+      <div class="asset-stage">${mediaHtml}</div>
+      <div>
+        <div class="batch-row" style="margin-bottom:4px">
+          <span class="tag ${isUpload ? 'tag-fb' : ''}">${isUpload ? 'UPLOAD' : 'GENERATED'}</span>
+          <span class="mono" style="font-size:10.5px;color:var(--ink-3)">${esc(a.modality)} · ${fmtBytes(a.size_bytes)}</span>
+        </div>
+        <div class="mono" style="font-size:11px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(a.id)}">${esc(a.id)}</div>
+        <div class="sub-line" title="${esc(a.prompt || a.filename || '')}">${esc(a.prompt || a.filename || a.model || 'content-addressed asset')}</div>
+      </div>
+      <div class="asset-actions">
+        <button class="btn btn-xs" style="flex:1;justify-content:center" onclick="copyText('${esc(a.sha256)}', this)">Copy SHA-256</button>
+        <a class="btn btn-xs" href="${esc(a.url)}" target="_blank">Open ↗</a>
+        <button class="btn btn-xs btn-danger" onclick="purgeAsset('${esc(a.id)}')">Purge</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function uploadVaultFile(input) {
+  const file = input.files && input.files[0];
+  if (!file) return;
+  const msg = document.getElementById('vault-upload-msg');
+  msg.textContent = 'Uploading...';
+  try {
+    const fd = new FormData();
+    fd.append('file', file);
+    if (currentProject) fd.append('project_id', currentProject);
+    const res = await fetch('/v1/assets/upload', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.error?.message || ('HTTP ' + res.status));
+    msg.style.color = 'var(--emerald)';
+    msg.textContent = (data.deduplicated ? 'Deduplicated: ' : 'Stored: ') + data.id.slice(0, 22) + '…';
+    input.value = '';
+    await refreshAll();
+  } catch (e) {
+    msg.style.color = 'var(--crimson)';
+    msg.textContent = e.message;
+  }
+}
+
+async function purgeAsset(id) {
+  try {
+    await fetchJSON('/v1/assets/' + encodeURIComponent(id), { method: 'DELETE' });
+    await refreshAll();
+  } catch (e) { alert('Purge failed: ' + e.message); }
+}
+
+/* ---- TAB 4: TELEMETRY & WEBHOOKS ---- */
+async function refreshTelemetryAndWebhooks() {
+  const projQS = currentProject ? ('?project=' + encodeURIComponent(currentProject)) : '';
+  const [statsResp, whResp] = await Promise.all([
+    fetchJSON('/v1/providers/stats'),
+    fetchJSON('/v1/webhooks/deliveries' + projQS)
+  ]);
+  renderTelemetry(statsResp);
+  renderWebhooks(whResp.data || []);
+}
+
+function renderTelemetry(resp) {
+  const list = [...(resp.data || [])].sort((a, b) => (b.requests - a.requests) || a.provider.localeCompare(b.provider));
+  const sum = resp.summary || {};
+  document.getElementById('tel-summary').textContent =
+    `${sum.requests || 0} requests · ${Number(sum.success_rate_pct || 0).toFixed(1)}% success · ${sum.fallback_recoveries || 0} fallback recoveries`;
+  const tbody = document.getElementById('telemetry-tbody');
+  tbody.innerHTML = list.map(p => {
+    const led = p.configured ? 'led-emerald' : (gatewayMode === 'dry-run' ? 'led-signal' : 'led-off');
+    const fillCls = p.requests === 0 ? '' : (p.success_rate_pct >= 95 ? '' : (p.success_rate_pct >= 70 ? 'warn' : 'bad'));
+    return `<tr>
+      <td><div style="display:flex;align-items:center;gap:8px"><span class="led ${led}"></span><strong>${esc(PROVIDER_LABELS[p.provider] || p.provider)}</strong></div></td>
+      <td class="mono" style="color:var(--ink-3);font-size:11px">${p.configured ? (p.local ? 'local' : 'keyed') : gatewayMode}</td>
+      <td class="num mono">${p.requests}${p.cache_hits ? `<span style="color:var(--emerald)"> (${p.cache_hits}c)</span>` : ''}</td>
+      <td class="num mono">
+        <div class="rate-bar">
+          <div class="rate-track"><div class="rate-fill ${fillCls}" style="width:${p.requests ? p.success_rate_pct : 0}%"></div></div>
+          <span>${p.requests ? p.success_rate_pct.toFixed(1) + '%' : '—'}</span>
+        </div>
+      </td>
+      <td class="num mono">${p.p50_latency_ms ? p.p50_latency_ms + 'ms' : '—'}</td>
+      <td class="num mono">${p.p95_latency_ms ? p.p95_latency_ms + 'ms' : '—'}</td>
+      <td class="num mono">${fmtUSD(p.spend_usd)}</td>
+      <td class="num mono" style="color:${p.saved_usd > 0 ? 'var(--emerald)' : 'var(--ink-3)'}">${fmtUSD(p.saved_usd)}</td>
+      <td class="num mono" style="color:${p.fallback_recoveries > 0 ? 'var(--signal)' : 'var(--ink-3)'}">${p.fallback_recoveries}</td>
+    </tr>`;
+  }).join('');
+}
+
+function renderWebhooks(list) {
+  document.getElementById('badge-webhooks').textContent = list.length;
+  const tbody = document.getElementById('webhooks-tbody');
+  if (!list.length) {
+    tbody.innerHTML = '<tr><td colspan="7" class="empty">No webhook deliveries logged yet · configure webhook_url + webhook_secret on a job, batch, or project</td></tr>';
+    return;
+  }
+  tbody.innerHTML = list.map(d => {
+    const led = d.status === 'delivered' ? 'led-emerald' : (d.status === 'failed' ? 'led-crimson' : 'led-signal');
+    const sigHtml = d.signed
+      ? `<span class="tag tag-hit">HMAC-SHA256</span>`
+      : `<span class="tag">UNSIGNED</span>`;
+    return `<tr>
+      <td class="mono" style="font-size:11px;color:var(--ink)">${esc(d.event)}</td>
+      <td class="mono" style="font-size:11px;color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(d.target_url)}</td>
+      <td class="mono" style="font-size:11px;color:var(--ink-3)">${esc(d.project_id || 'default')}</td>
+      <td><div class="state-wrap"><span class="led ${led}"></span><span class="state-lbl">${esc(d.status)}</span><span class="mono" style="font-size:10px;color:var(--ink-3)">${d.status_code || ''}</span></div></td>
+      <td>${sigHtml}</td>
+      <td class="num mono">${d.attempts}/${d.max_attempts}</td>
+      <td class="num mono">${d.latency_ms ? d.latency_ms + 'ms' : '—'}</td>
+    </tr>`;
+  }).join('');
+}
+
+/* ---- DRAWERS & ACTIONS ---- */
 function copyText(txt, btn) {
   navigator.clipboard?.writeText(txt);
   const orig = btn.textContent;
@@ -794,13 +1636,19 @@ function copyText(txt, btn) {
 }
 function setFilter(mod, btn) {
   currentFilter = mod;
-  document.querySelectorAll('.seg').forEach(b => b.classList.remove('active'));
+  btn.parentElement.querySelectorAll('.seg').forEach(b => b.classList.remove('active'));
   btn.classList.add('active');
   refreshAll();
 }
-function openDrawer() { document.getElementById('drawer-backdrop').classList.add('open'); runEstimate(); }
+function openDrawer() {
+  if (currentProject) document.getElementById('f-project').value = currentProject;
+  document.getElementById('drawer-backdrop').classList.add('open');
+  runEstimate();
+}
 function closeDrawer() { document.getElementById('drawer-backdrop').classList.remove('open'); }
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawer(); });
+function openProjectDrawer() { document.getElementById('proj-backdrop').classList.add('open'); }
+function closeProjectDrawer() { document.getElementById('proj-backdrop').classList.remove('open'); }
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeDrawer(); closeProjectDrawer(); } });
 
 function syncModelsByModality() {
   const mod = document.getElementById('f-modality').value;
@@ -848,6 +1696,8 @@ async function submitJob(repeat) {
   fb.style.display = 'block';
   fb.textContent = repeat ? 'Testing SHA-256 deduplication cache hit...' : 'Submitting...';
   try {
+    const refAsset = document.getElementById('f-ref-asset').value.trim();
+    const proj = document.getElementById('f-project').value.trim() || currentProject || undefined;
     const job = await fetchJSON('/v1/media/jobs', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
@@ -859,11 +1709,13 @@ async function submitJob(repeat) {
         resolution: document.getElementById('f-res').value,
         audio: document.getElementById('f-audio').checked,
         max_cost_usd: Number(document.getElementById('f-max-cost').value || 5),
+        project_id: proj,
+        reference_asset_ids: refAsset ? [refAsset] : undefined,
         wait: true
       })
     });
     fb.textContent = JSON.stringify({
-      job_id: job.id, status: job.status, cache_hit: job.cache_hit,
+      job_id: job.id, project_id: job.project_id, status: job.status, cache_hit: job.cache_hit,
       cost_usd: job.cost_usd, saved_usd: job.saved_usd, latency_ms: job.latency_ms,
       asset: job.assets?.[0]?.url || null
     }, null, 2);
@@ -872,8 +1724,36 @@ async function submitJob(repeat) {
   } catch (e) { fb.textContent = 'Blocked: ' + e.message; }
 }
 
+async function createProject() {
+  const fb = document.getElementById('proj-feedback');
+  fb.style.display = 'block';
+  try {
+    const res = await fetchJSON('/v1/projects', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        id: document.getElementById('p-id').value.trim(),
+        name: document.getElementById('p-name').value.trim(),
+        daily_limit_usd: Number(document.getElementById('p-daily').value || 0),
+        monthly_limit_usd: Number(document.getElementById('p-monthly').value || 0),
+        per_job_limit_usd: Number(document.getElementById('p-perjob').value || 0),
+        webhook_url: document.getElementById('p-webhook').value.trim() || undefined,
+        webhook_secret: document.getElementById('p-secret').value.trim() || undefined
+      })
+    });
+    fb.textContent = 'Saved project: ' + res.id + ' (daily cap ' + fmtUSD(res.daily_limit_usd) + ')';
+    await refreshAll();
+  } catch (e) { fb.textContent = 'Error: ' + e.message; }
+}
+
+resetSampleManifest();
+const urlTab = new URLSearchParams(location.search).get('tab');
+if (urlTab && ['jobs','batch','vault','telemetry'].includes(urlTab)) {
+  switchTab(urlTab);
+}
+connectSSE();
 refreshAll();
-setInterval(refreshAll, 5000);
+setInterval(refreshAll, 8000);
 </script>
 </body>
 </html>

@@ -5,15 +5,16 @@
 </p>
 
 <p align="center">
-  <strong>专为 AI 视频、图像与音频模型打造的开源单二进制网关：内容寻址去重缓存 + 资产自动转存 + 美元硬熔断 + 离线 VCR 录制回放 + 原生 MCP。</strong>
+  <strong>专为 AI 视频、图像与音频模型打造的开源单二进制网关：SHA-256 去重缓存 + <code>shot-manifest.json</code> 批量矩阵引擎 + HMAC Webhook + 多项目配额 + 资产 Vault + 实时 SSE + 原生 10 工具 MCP。</strong>
 </p>
 
 <p align="center">
   <a href="https://github.com/xixihhhh/muxgate/releases/latest"><img src="https://img.shields.io/github/v/release/xixihhhh/muxgate?style=flat-square&color=F97316" alt="Release" /></a>
   <a href="https://github.com/xixihhhh/muxgate/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/xixihhhh/muxgate/ci.yml?branch=main&style=flat-square&label=CI" alt="CI" /></a>
   <img src="https://img.shields.io/badge/Go-1.24%2B-18181B?style=flat-square&logo=go&logoColor=white" alt="Go 1.24+" />
-  <img src="https://img.shields.io/badge/Docker-3.3MB%20scratch-18181B?style=flat-square&logo=docker&logoColor=white" alt="Docker 3.3MB" />
-  <img src="https://img.shields.io/badge/MCP-6%20Guarded%20Tools-18181B?style=flat-square" alt="Built-in MCP" />
+  <img src="https://img.shields.io/badge/Docker-%3C10MB%20scratch-18181B?style=flat-square&logo=docker&logoColor=white" alt="Docker scratch" />
+  <img src="https://img.shields.io/badge/MCP-10%20Guarded%20Tools-18181B?style=flat-square" alt="Built-in MCP" />
+  <img src="https://img.shields.io/badge/OpenAPI-3.1-18181B?style=flat-square" alt="OpenAPI 3.1" />
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-10B981?style=flat-square" alt="MIT License" /></a>
 </p>
 
@@ -22,11 +23,13 @@
   &nbsp;·&nbsp;
   <a href="./README.md"><strong>English</strong></a>
   &nbsp;·&nbsp;
+  <a href="./docs/openapi.yaml"><strong>OpenAPI 3.1</strong></a>
+  &nbsp;·&nbsp;
   <a href="#10-秒极速上手">快速开始</a>
   &nbsp;·&nbsp;
-  <a href="#内置原生-mcp-server">MCP 接入</a>
+  <a href="#内置原生-mcp-server">MCP（10 工具）</a>
   &nbsp;·&nbsp;
-  <a href="#内置-10-大厂商适配器">模型支持</a>
+  <a href="#零依赖-typescript--python-sdk">TS / Python SDK</a>
 </p>
 
 ---
@@ -39,101 +42,73 @@
 2. **厂商临时 CDN 链接快速过期**：视频生成链接往往几小时后就返回 `403`/`404`，直接把剪辑时间线和业务数据库搞坏。
 3. **异步轮询与鉴权协议碎片化**：火山引擎 Ark（Seedance）、可灵 HS256 JWT、阿里百炼 DashScope（Wan）、MiniMax、Gemini Veo、Fal、Replicate、OpenAI、本地 ComfyUI 各玩各的。
 4. **开发与 CI 测试疯狂烧真钱**：没有离线 VCR 录播与零成本合成视频/图片/音频 `dry-run` 模式，跑一次端到端测试就烧掉几美元。
-5. **Agent 死循环失控账单**：自主 Coding Agent 一旦进入重试循环，十几分钟就能刷爆 API 额度。
+5. **Agent 死循环与多项目失控账单**：自主 Coding Agent 一旦进入重试循环，十几分钟就能刷爆 API 额度。
 
-**MuxGate 用一个 ~8 MB 的纯 Go 静态二进制（`CGO_ENABLED=0`，零外部数据库，零 Node/Python 依赖）彻底解决以上全部问题。**
+**MuxGate v0.2.0 用一个 ~8.2 MB 的纯 Go 静态二进制（`CGO_ENABLED=0`，`<20MB` scratch Docker 镜像，零外部数据库，零 Node/Python 依赖）彻底解决以上全部问题。**
 
 <p align="center">
-  <img src="./docs/assets/dashboard.png" alt="MuxGate 内置 Web 控制台" width="100%" />
+  <img src="./docs/assets/dashboard.png" alt="MuxGate v0.2.0 四标签广电级控制台" width="100%" />
 </p>
 
 ---
 
-## 与现有方案对比
+## v0.2.0 核心升级
 
-| 核心能力 | **MuxGate** | LiteLLM | New-API / One-API | 原生厂商 SDK |
-| :--- | :---: | :---: | :---: | :---: |
-| 单静态二进制（~8 MB，零外部数据库） | **支持** | 需 Python + DB | 需 MySQL/PG | 无 |
-| 统一异步任务状态机（`queued→running→mirroring→succeeded`） | **支持** | 部分 | 不支持 | 各自实现 |
-| **SHA-256 内容寻址去重缓存 + `saved_usd` 省钱账本** | **支持 (<5ms)** | 仅文本 Redis | 不支持 | 不支持 |
-| **资产自动转存 Vault（本地 + 纯 Go S3/R2/MinIO SigV4）** | **支持** | 不支持 | 不支持 | 不支持 |
-| **VCR 离线录播 & 真实可播放 MP4/PNG/WAV Dry-Run** | **支持** | 不支持 | 不支持 | 不支持 |
-| **硬美元预算熔断（日/月/单任务/`max_cost_usd`）** | **支持 (HTTP 402)** | 软限流 | 仅用户额度 | 不支持 |
-| **跨厂商顺序降级链**（`seedance → kling → wan → comfyui`） | **支持** | 文本模型 | 渠道重试 | 手写 |
-| **内置原生 Stdio MCP Server（`muxgate mcp`）** | **支持 (6 个工具)** | 需另装 | 不支持 | 不支持 |
-| 内置暗黑控制台（`go:embed`）+ Prometheus `/metrics` | **支持** | 独立部署 | 支持 | 无 |
+- **批量渲染 & `shot-manifest.json` v1.0 矩阵引擎**：通过 `POST /v1/media/batches` 与 `POST /v1/media/batches/from-manifest` 直接吞吐 `shot-manifest.json` v1.0；支持 `1..16` 受控并发、单批次硬美元熔断 `max_cost_usd`、批内单飞缓存去重与厂商降级，并导出所有 `source_uri` 已自动替换为持久化 `/assets/...` 的成品 manifest！
+- **HMAC-SHA256 异步 Webhook 分发与指数退避重试**：支持任务级/批次级/项目级/全局 `webhook_url` + `webhook_secret`，附带 `X-MuxGate-Signature-256: sha256=<hex>` 与 `X-MuxGate-Event`，3 次指数退避重试，并持久化至 `GET /v1/webhooks/deliveries` 账本。
+- **多项目多租户隔离、Bearer 鉴权与独立预算配额**：`POST/GET /v1/projects`、`X-MuxGate-Project` 请求头、可选 `Authorization: Bearer <key>`（全局管理 Key 或项目专属 Key），每个项目拥有独立的日/月美元上限与缓存省钱账本。
+- **参考资产上传与内容寻址去重**：`POST /v1/assets/upload`（支持 multipart 与 base64）、`GET /v1/assets`、`DELETE /v1/assets/{id}`，统一按 SHA-256 存为 `asset_<sha256>`，引用已上传资产的任务可跨厂商获得 100% 确定性的缓存 Key。
+- **实时 SSE 事件流 (`/v1/events`) + 厂商遥测 (`GET /v1/providers/stats`)**：实时推送任务/批次/熔断/Webhook/资产事件；按厂商统计请求数、成功率 %、P50/P95 延迟、花费、节省金额与降级恢复次数。
+- **升级 4 标签 2026 广电硬件控制台**：`Jobs & Live SSE`（含项目筛选与实时 SSE 帧流）| `Batch & Manifest`（在线粘贴运行 `shot-manifest.json`）| `Asset Vault`（上传/预览/复制 SHA-256/清理）| `Telemetry & Webhooks`（P50/P95 延迟 + HMAC 投递账本）。
+- **OpenAPI 3.1 + 零依赖 TS/Python SDK + 10 个带护栏的原生 MCP 工具**：内置 `/openapi.yaml`、零依赖 `sdk/ts/muxgate.ts` 与 `sdk/python/muxgate.py`，`muxgate mcp` 扩充至 **10 个受控 stdio 工具**。
 
 ---
 
 ## 10 秒极速上手
-
-### 1. 零 Key 启动 `dry-run` 模式与内置控制台
-
-从 [**GitHub Releases**](https://github.com/xixihhhh/muxgate/releases/latest) 下载对应平台二进制，或用 Go / Docker 直接运行：
 
 ```bash
 # 方式一：Go 安装（Go 1.24+）
 go install github.com/xixihhhh/muxgate/cmd/muxgate@latest
 muxgate serve --mode dry-run
 
-# 方式二：Docker（<15MB scratch 镜像）
+# 方式二：Docker（<10MB scratch 镜像）
 docker run --rm -p 8787:8787 -e MUXGATE_MODE=dry-run ghcr.io/xixihhhh/muxgate:latest
 ```
 
-浏览器打开 **`http://127.0.0.1:8787/`** 即可看到实时花费、缓存节省金额、预算水位条、任务队列与内嵌视频/图片/音频预览。
+浏览器打开 **`http://127.0.0.1:8787/`** 即可体验 4 标签广电级控制台（OpenAPI 3.1 位于 `/openapi.yaml`）。
 
-### 2. 两条命令实测「内容寻址缓存命中 + 自动记录省钱账本」
-
-```bash
-# 第 1 次请求（缓存未命中 -> 生成可播放 MP4 并镜像到 /assets/<id>）
-curl -s http://127.0.0.1:8787/v1/media/jobs \
-  -H "Content-Type: application/json" \
-  -d '{"model":"seedance-2.5","prompt":"东京雨夜霓虹反射在湿润沥青路面，变形宽银幕眩光","duration_sec":5,"resolution":"1080p","audio":true}'
-
-# 第 2 次相同请求（<5ms 直接命中缓存，cost_usd = 0，saved_usd 自动 +$0.87！）
-curl -s http://127.0.0.1:8787/v1/media/jobs \
-  -H "Content-Type: application/json" \
-  -d '{"model":"seedance-2.5","prompt":"东京雨夜霓虹反射在湿润沥青路面，变形宽银幕眩光","duration_sec":5,"resolution":"1080p","audio":true}'
-
-# 跨厂商实时价格对比估算
-muxgate estimate --model seedance-2.5 --duration 5 --resolution 1080p --audio --compare
-```
-
-### 3. 切换生产 `live` 或 `vcr` 录播模式
+### 一键实测 `shot-manifest.json` 批量矩阵与参考资产上传
 
 ```bash
-export ARK_API_KEY="你的火山引擎 Ark Key"
-export KLING_ACCESS_KEY="你的可灵 AK"
-export KLING_SECRET_KEY="你的可灵 SK"
-export DASHSCOPE_API_KEY="你的阿里百炼 Key"
-export MUXGATE_BUDGET_DAILY_USD=50
-export MUXGATE_BUDGET_PER_JOB_USD=5
+# 直接提交 shot-manifest.json v1.0（4 并发 + 硬预算 $8.00 + 重复分镜 0 元命中缓存）
+curl -s -X POST "http://127.0.0.1:8787/v1/media/batches/from-manifest?model=seedance-2.5&resolution=1080p&audio=true&concurrency=4&max_cost_usd=8&wait=true" \
+  -H "Content-Type: application/json" \
+  -H "X-MuxGate-Project: studio-tokyo" \
+  -d '{
+    "schema_version":"1.0",
+    "source_tool":"clipforge",
+    "title":"东京雨夜发布短片",
+    "fps":30,"aspect_ratio":"16:9",
+    "shots":[
+      {"id":"shot-001","title":"开场","source_uri":"","source_in_s":0,"source_out_s":5,"timeline_in_s":0,"timeline_out_s":5,"prompt":"东京雨夜霓虹反射在湿润沥青路面"},
+      {"id":"shot-002","title":"重现","source_uri":"","source_in_s":0,"source_out_s":5,"timeline_in_s":5,"timeline_out_s":10,"prompt":"东京雨夜霓虹反射在湿润沥青路面"}
+    ]
+  }'
 
-# 生产模式（带美元硬熔断与自动降级链）
-muxgate serve --mode live
+# 上传参考图（自动按 SHA-256 存为 asset_<sha256> 并去重）
+curl -s -X POST http://127.0.0.1:8787/v1/assets/upload -F "file=@hero.png"
 
-# VCR 录制回放模式（首次录制 JSON 磁带，CI 里 0 元离线回放）
-muxgate serve --mode vcr
+# 订阅实时 SSE 事件流 & 查询各厂商 P50/P95 延迟遥测
+curl -N http://127.0.0.1:8787/v1/events
+curl -s http://127.0.0.1:8787/v1/providers/stats
 ```
 
 ---
 
-## 内置 10 大厂商适配器
+## 零依赖 TypeScript / Python SDK
 
-全部采用纯 Go 标准库实现，零额外 SDK 体积，支持在 [`internal/catalog/pricing.yaml`](./internal/catalog/pricing.yaml) 中 **15 行声明式新增模型**（社区 PR 极友好）：
-
-| 适配器 | 模态 | 内置模型 | 鉴权环境变量 |
-| :--- | :--- | :--- | :--- |
-| **`seedance`** | 视频 | `seedance-2.5`、`seedance-2.0`（火山引擎 Ark） | `ARK_API_KEY` |
-| **`kling`** | 视频 | `kling-3.0`、`kling-2.6`（内置纯 Go HS256 JWT） | `KLING_ACCESS_KEY`, `KLING_SECRET_KEY` |
-| **`wan`** | 视频 / 图像 | `wan-3.0`、`wan-2.6`、`wan-image-2.5`（阿里百炼） | `DASHSCOPE_API_KEY` |
-| **`minimax`** | 视频 / 音频 | `minimax-hailuo-2`、`minimax-speech-2.5` | `MINIMAX_API_KEY` |
-| **`veo`** | 视频 | `veo-3.1`（Google Gemini 长轮询） | `GEMINI_API_KEY` |
-| **`fal`** | 视频 / 图像 | `fal-kling-v3`、`fal-flux-pro` | `FAL_KEY` |
-| **`replicate`** | 视频 | `replicate-wan-2.5` | `REPLICATE_API_TOKEN` |
-| **`openai`** | 图像 / 语音 | `gpt-image-1`、`openai-tts-1`（支持 `OPENAI_BASE_URL` 对接本地 Kokoro/CosyVoice） | `OPENAI_API_KEY` |
-| **`comfyui`** | 视频 / 图像 | `comfyui/wan2.1`、`comfyui/flux-dev`（本地工作流注入，0 API 费用） | 无需 Key（`COMFYUI_URL`） |
-| **`mock`** | 视频 / 图像 / 音频 | `mock-video`、`mock-image`、`mock-audio` | 无需 Key（内置演示） |
+- **TypeScript (`sdk/ts/muxgate.ts`)**：基于标准 Fetch + Web Crypto（零依赖，支持 Node 20+/24+、Deno、Bun、浏览器），含 `streamEvents()` 与 `verifyWebhookSignature()`。
+- **Python (`sdk/python/muxgate.py`)**：纯 Python 3.9+ 标准库实现（零第三方依赖），含 `iter_events()`、`submit_manifest_batch()`、`upload_asset()` 与 `verify_webhook_signature()`。
 
 ---
 
@@ -160,23 +135,28 @@ npx skills add xixihhhh/muxgate
 /plugin marketplace add xixihhhh/muxgate
 ```
 
-提供 **6 个带预算护栏的 MCP 工具**：
+提供 **10 个带预算护栏的 MCP 工具**：
 - `estimate_media_cost` — 调用前美元预估与多厂商比价
 - `list_media_models` — 查看模型目录、单价、音频支持与就绪状态
-- `generate_media` — 生成视频/图像/音频（**强制必填 `max_cost_usd` 上限**，自动走去重缓存与自动转存）
-- `get_media_job` — 查询任务进度、重试降级轨迹与本地资产路径
-- `get_budget_status` — 查看今日/本月花费、剩余额度与缓存累计省下的美元
+- `generate_media` — 生成视频/图像/音频（**强制必填 `max_cost_usd` 上限**，支持项目隔离与 `asset_<sha256>` 引用）
+- `get_media_job` — 查询任务进度、降级轨迹与本地资产路径
+- `get_budget_status` — 查看全局或指定项目的花费、剩余额度与缓存累计省钱
 - `search_cached_assets` — 检索本地已缓存资产，零成本直接复用
+- `submit_media_batch` — 提交批量任务或 `shot-manifest.json` v1.0（**强制必填 `max_cost_usd` 批次硬熔断**）
+- `get_batch_status` — 查询批次进度（`completed/failed/cached/saved_usd`）并获取已解析的 `shot-manifest.json`
+- `list_provider_telemetry` — 查看各厂商请求数、成功率 %、P50/P95 延迟与降级恢复统计
+- `list_vault_assets` — 浏览 Asset Vault 中的上传参考资产（`asset_<sha256>`）与生成成品资产
 
 ---
 
 ## Open AI Video Suite 开源视频工具矩阵
 
-MuxGate 是 [`xixihhhh`](https://github.com/xixihhhh) 开源 AI 视频生产矩阵的统一底层多模态网关，可与以下项目无缝联动：
+MuxGate 是 [`xixihhhh`](https://github.com/xixihhhh) 开源 AI 视频生产矩阵的统一底层多模态网关，原生互通 `shot-manifest.json` v1.0：
 
-- **[ClipForge](https://github.com/xixihhhh/clipforge)** — 开源 AI 电商与带货短视频工厂（商品锁定图生视频、动效卡、变体矩阵、剪映草稿）
-- **[HotClip](https://github.com/xixihhhh/hotclip)** — 本地优先开源 Opus Clip 替代品（高光提取、9:16 自动构图、FCPXML / 剪映导出）
-- **[Dramake](https://github.com/xixihhhh/ai-short-drama-skill)** — 面向 Coding Agents 的 AI 短剧导演 Skill（分镜编排、角色设定集、四关质检）
+- **[ClipForge](https://github.com/xixihhhh/clipforge)** — 开源 AI 电商与带货短视频工厂
+- **[HotClip](https://github.com/xixihhhh/hotclip)** — 本地优先开源 Opus Clip 替代品
+- **[Dramake](https://github.com/xixihhhh/ai-short-drama-skill)** — 面向 Coding Agents 的 AI 短剧导演 Skill
+- **[CutBridge](https://github.com/xixihhhh/cutbridge)** — 跨软件 NLE 时间线通用转换桥（剪映 ↔ 达芬奇 ↔ Premiere ↔ OTIO ↔ `shot-manifest.json`）
 
 ---
 

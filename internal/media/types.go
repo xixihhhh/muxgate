@@ -44,35 +44,38 @@ const (
 
 // JobRequest represents a unified multimodal media generation request.
 type JobRequest struct {
-	Model          string         `json:"model"`
-	Provider       string         `json:"provider,omitempty"`
-	Modality       Modality       `json:"modality,omitempty"`
-	Prompt         string         `json:"prompt"`
-	NegativePrompt string         `json:"negative_prompt,omitempty"`
-	Seed           *int64         `json:"seed,omitempty"`
-	DurationSec    float64        `json:"duration_sec,omitempty"`
-	Resolution     string         `json:"resolution,omitempty"`
-	AspectRatio    string         `json:"aspect_ratio,omitempty"`
-	Audio          bool           `json:"audio,omitempty"`
-	Voice          string         `json:"voice,omitempty"`
-	Speed          float64        `json:"speed,omitempty"`
-	Format         string         `json:"format,omitempty"`
-	Count          int            `json:"count,omitempty"`
-	ReferenceURLs  []string       `json:"reference_urls,omitempty"`
-	InputImageURL  string         `json:"input_image_url,omitempty"`
-	ExtraParams    map[string]any `json:"extra_params,omitempty"`
+	Model             string         `json:"model"`
+	Provider          string         `json:"provider,omitempty"`
+	Modality          Modality       `json:"modality,omitempty"`
+	Prompt            string         `json:"prompt"`
+	NegativePrompt    string         `json:"negative_prompt,omitempty"`
+	Seed              *int64         `json:"seed,omitempty"`
+	DurationSec       float64        `json:"duration_sec,omitempty"`
+	Resolution        string         `json:"resolution,omitempty"`
+	AspectRatio       string         `json:"aspect_ratio,omitempty"`
+	Audio             bool           `json:"audio,omitempty"`
+	Voice             string         `json:"voice,omitempty"`
+	Speed             float64        `json:"speed,omitempty"`
+	Format            string         `json:"format,omitempty"`
+	Count             int            `json:"count,omitempty"`
+	ReferenceURLs     []string       `json:"reference_urls,omitempty"`
+	ReferenceAssetIDs []string       `json:"reference_asset_ids,omitempty"`
+	InputImageURL     string         `json:"input_image_url,omitempty"`
+	ExtraParams       map[string]any `json:"extra_params,omitempty"`
 
 	// Gateway orchestration controls
+	ProjectID      string      `json:"project_id,omitempty"`
 	Cache          CachePolicy `json:"cache,omitempty"`
 	IdempotencyKey string      `json:"idempotency_key,omitempty"`
 	WebhookURL     string      `json:"webhook_url,omitempty"`
+	WebhookSecret  string      `json:"webhook_secret,omitempty"`
 	FallbackModels []string    `json:"fallback_models,omitempty"`
 	MaxCostUSD     *float64    `json:"max_cost_usd,omitempty"`
 	Wait           bool        `json:"wait,omitempty"`
 	ModeOverride   Mode        `json:"mode,omitempty"`
 }
 
-// Asset represents a locally mirrored (and optionally S3-mirrored) content-addressed media artifact.
+// Asset represents a locally mirrored (and optionally S3-mirrored) or uploaded content-addressed media artifact.
 type Asset struct {
 	ID          string    `json:"id"`
 	SHA256      string    `json:"sha256"`
@@ -84,6 +87,9 @@ type Asset struct {
 	URL         string    `json:"url"`
 	S3URL       string    `json:"s3_url,omitempty"`
 	SourceURL   string    `json:"source_url,omitempty"`
+	Source      string    `json:"source,omitempty"` // "generated" | "upload"
+	Filename    string    `json:"filename,omitempty"`
+	ProjectID   string    `json:"project_id,omitempty"`
 	Model       string    `json:"model,omitempty"`
 	Provider    string    `json:"provider,omitempty"`
 	Prompt      string    `json:"prompt,omitempty"`
@@ -92,18 +98,20 @@ type Asset struct {
 
 // Attempt records each provider attempt along a fallback chain.
 type Attempt struct {
-	Provider      string `json:"provider"`
-	Model         string `json:"model"`
-	RemoteTaskID  string `json:"remote_task_id,omitempty"`
-	Status        string `json:"status"`
-	Error         string `json:"error,omitempty"`
-	EstimatedUSD  float64 `json:"estimated_usd"`
-	LatencyMS     int64  `json:"latency_ms"`
+	Provider     string  `json:"provider"`
+	Model        string  `json:"model"`
+	RemoteTaskID string  `json:"remote_task_id,omitempty"`
+	Status       string  `json:"status"`
+	Error        string  `json:"error,omitempty"`
+	EstimatedUSD float64 `json:"estimated_usd"`
+	LatencyMS    int64   `json:"latency_ms"`
 }
 
 // Job is the persistent record for an async multimodal generation request.
 type Job struct {
 	ID             string     `json:"id"`
+	ProjectID      string     `json:"project_id"`
+	BatchID        string     `json:"batch_id,omitempty"`
 	Status         JobStatus  `json:"status"`
 	Mode           Mode       `json:"mode"`
 	Provider       string     `json:"provider"`
@@ -175,6 +183,7 @@ type EstimateResponse struct {
 
 // BudgetStatus reports live spend, savings, and remaining caps.
 type BudgetStatus struct {
+	ProjectID           string  `json:"project_id,omitempty"`
 	DailyLimitUSD       float64 `json:"daily_limit_usd"`
 	MonthlyLimitUSD     float64 `json:"monthly_limit_usd"`
 	PerJobLimitUSD      float64 `json:"per_job_limit_usd"`

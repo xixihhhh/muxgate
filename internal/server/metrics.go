@@ -10,6 +10,9 @@ func (s *Server) handleMetrics(w http.ResponseWriter, _ *http.Request) {
 	st := s.engine.Budget().Status()
 	active := s.engine.Store().ActiveJobCount()
 	cassettes := s.engine.VCR().Count()
+	provStats := s.engine.ProviderStats()
+	batches := s.engine.Store().ListBatches(0, "", "")
+	deliveries := s.engine.Store().ListWebhookDeliveries(0, "", "", "")
 
 	var b strings.Builder
 	b.WriteString("# HELP muxgate_spend_usd_total Total cumulative live USD spend.\n")
@@ -48,6 +51,18 @@ func (s *Server) handleMetrics(w http.ResponseWriter, _ *http.Request) {
 	b.WriteString("# TYPE muxgate_jobs_active gauge\n")
 	fmt.Fprintf(&b, "muxgate_jobs_active %d\n", active)
 
+	b.WriteString("# HELP muxgate_batches_total Total media batches processed.\n")
+	b.WriteString("# TYPE muxgate_batches_total counter\n")
+	fmt.Fprintf(&b, "muxgate_batches_total %d\n", len(batches))
+
+	b.WriteString("# HELP muxgate_webhook_deliveries_total Total webhook deliveries logged.\n")
+	b.WriteString("# TYPE muxgate_webhook_deliveries_total counter\n")
+	fmt.Fprintf(&b, "muxgate_webhook_deliveries_total %d\n", len(deliveries))
+
+	b.WriteString("# HELP muxgate_sse_subscribers Current live SSE subscribers on /v1/events.\n")
+	b.WriteString("# TYPE muxgate_sse_subscribers gauge\n")
+	fmt.Fprintf(&b, "muxgate_sse_subscribers %d\n", s.engine.Events().SubscriberCount())
+
 	b.WriteString("# HELP muxgate_budget_rejections_total Requests rejected by hard USD budget circuit breaker.\n")
 	b.WriteString("# TYPE muxgate_budget_rejections_total counter\n")
 	fmt.Fprintf(&b, "muxgate_budget_rejections_total %d\n", st.BudgetRejections)
@@ -67,6 +82,22 @@ func (s *Server) handleMetrics(w http.ResponseWriter, _ *http.Request) {
 	b.WriteString("# HELP muxgate_dry_run_jobs_total Jobs executed in dry-run mode.\n")
 	b.WriteString("# TYPE muxgate_dry_run_jobs_total counter\n")
 	fmt.Fprintf(&b, "muxgate_dry_run_jobs_total %d\n", st.DryRunJobs)
+
+	b.WriteString("# HELP muxgate_provider_requests_total Requests processed per provider.\n")
+	b.WriteString("# TYPE muxgate_provider_requests_total counter\n")
+	for _, ps := range provStats {
+		if ps.Requests > 0 {
+			fmt.Fprintf(&b, "muxgate_provider_requests_total{provider=%q} %d\n", ps.Provider, ps.Requests)
+		}
+	}
+
+	b.WriteString("# HELP muxgate_provider_p95_latency_ms P95 latency in milliseconds per provider.\n")
+	b.WriteString("# TYPE muxgate_provider_p95_latency_ms gauge\n")
+	for _, ps := range provStats {
+		if ps.Requests > 0 {
+			fmt.Fprintf(&b, "muxgate_provider_p95_latency_ms{provider=%q} %d\n", ps.Provider, ps.P95LatencyMS)
+		}
+	}
 
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 	w.WriteHeader(http.StatusOK)

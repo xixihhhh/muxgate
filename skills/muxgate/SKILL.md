@@ -1,15 +1,15 @@
 ---
 name: muxgate
-description: Operate MuxGate — the open-source single-binary async multimodal media gateway for AI video (Seedance, Kling, Wan, MiniMax, Veo, Fal, Replicate, ComfyUI), image, and audio/TTS models with content-addressed deduplication cache, auto-mirror vault, hard USD budget circuit breaker, VCR offline replay, and native stdio MCP tools. Use whenever an agent or pipeline needs to estimate costs, route or generate AI video/image/audio safely with hard USD caps, inspect cached assets, or run zero-cost dry-run/VCR media tests.
+description: Operate MuxGate v0.2.0 — the open-source single-binary async multimodal media gateway for AI video (Seedance, Kling, Wan, MiniMax, Veo, Fal, Replicate, ComfyUI), image, and audio/TTS models with SHA-256 deduplication cache, shot-manifest.json v1.0 batch matrix engine, HMAC-SHA256 webhooks, multi-project quotas, content-addressed Asset Vault uploads, live SSE telemetry, zero-dep TS/Python SDKs, and 10 guarded stdio MCP tools. Use whenever an agent or pipeline needs to estimate costs, render single shots or shot-manifest.json batches with hard USD caps, inspect provider P50/P95 telemetry, manage Vault assets, or run zero-cost dry-run/VCR media tests.
 ---
 
-# MuxGate Agent Skill
+# MuxGate Agent Skill (v0.2.0)
 
 MuxGate protects autonomous coding agents and AI video pipelines from double-billing retries, expired vendor CDN links, and runaway video-generation spend.
 
 ## Core Guardrail Rule
 
-**Always estimate cost first, and ALWAYS pass an explicit `max_cost_usd` cap when calling `generate_media`!**
+**Always estimate cost first, and ALWAYS pass an explicit `max_cost_usd` cap when calling `generate_media` or `submit_media_batch`!**
 
 ## Built-in Native MCP Server (`muxgate mcp`)
 
@@ -28,36 +28,41 @@ No Node or Python runtime is needed — the single `muxgate` Go binary speaks JS
 
 Switch `--mode dry-run` to `--mode vcr` (offline CI replay) or `--mode live` (with provider API keys set in environment) when ready for production renders.
 
-### Available MCP Tools (6)
+### Available MCP Tools (10 Guarded Tools)
 
 1. **`estimate_media_cost`** — Compute pre-flight USD price for a model (supports `duration_sec`, `resolution`, `audio`, `compare: true` across providers).
 2. **`list_media_models`** — List all supported video, image, and audio models with pricing and configured/local status.
-3. **`generate_media`** — Submit a guarded multimodal job. **Requires `max_cost_usd`**. Automatically checks the SHA-256 deduplication cache first (returning `<5ms` at `$0.00` on hit), mirrors remote outputs to local/S3 Asset Vault, and executes fallback chains on upstream failure.
+3. **`generate_media`** — Submit a guarded multimodal job. **Requires `max_cost_usd`**. Supports `project_id`, `reference_asset_ids` (`asset_<sha256>`), `webhook_url`, and `fallback_models`. Checks SHA-256 cache first (`<5ms` at `$0.00` on hit) and auto-mirrors outputs to the Vault.
 4. **`get_media_job`** — Poll or inspect job status, provider attempt history, cache hit status, cost/saved USD, and local mirrored asset paths.
-5. **`get_budget_status`** — Inspect daily/monthly spend, remaining caps, total `saved_usd`, and cache hit ratio.
-6. **`search_cached_assets`** — Search local mirrored assets by prompt substring, modality, or model to reuse existing clips instead of re-generating.
+5. **`get_budget_status`** — Inspect global or per-project (`project_id`) daily/monthly spend, remaining caps, total `saved_usd`, and cache hit ratio.
+6. **`search_cached_assets`** — Search local mirrored assets by prompt substring, modality, model, or project to reuse existing clips at `$0.00`.
+7. **`submit_media_batch`** — Submit a bounded-concurrency (`1..16`) matrix batch from either an `items` array OR a cross-repo `shot-manifest.json` v1.0 `manifest` object. **Requires `max_cost_usd`** hard per-batch circuit breaker; exports a resolved `shot-manifest.json` pointing to durable `/assets/...` URIs.
+8. **`get_batch_status`** — Inspect batch progress counters (`completed/failed/cached/saved_usd`), per-item statuses, and resolved `shot-manifest.json`.
+9. **`list_provider_telemetry`** — Inspect per-provider request count, success rate %, P50/P95 latency (ms), spend, saved USD, and fallback recoveries.
+10. **`list_vault_assets`** — Browse all content-addressed Vault assets (uploaded `asset_<sha256>` references and generated mirrored outputs) with SHA-256 digests and sizes.
 
 ## Recommended Agent Workflow
 
-1. Call `search_cached_assets` to see if a usable mirrored asset already exists locally (`$0.00`).
-2. Call `estimate_media_cost` with `compare: true` to choose the best quality/cost model for the shot.
-3. Call `get_budget_status` to confirm remaining daily/monthly budget.
-4. Call `generate_media` with a tight `max_cost_usd` (e.g. `1.1 * estimated_usd`) and optional `fallback_models: ["kling-3.0", "wan-3.0", "comfyui/wan2.1"]`.
-5. Pass the durable local asset path (`assets[0].local_path` or `/assets/<id>`) into downstream video assembly tools such as **ClipForge**, **HotClip**, **Dramake**, or FFmpeg — never depend on expiring vendor CDN URLs.
+1. Call `list_vault_assets` / `search_cached_assets` to check if a usable reference or generated asset already exists (`$0.00`).
+2. Call `estimate_media_cost` with `compare: true` and `list_provider_telemetry` to pick the fastest, most cost-effective model.
+3. Call `get_budget_status` (with `project_id` if running inside a multi-tenant workspace) to confirm remaining daily/monthly budget.
+4. Call `generate_media` or `submit_media_batch` (with `shot-manifest.json` v1.0) using a tight `max_cost_usd` cap and `fallback_models`.
+5. Pass the resolved `shot-manifest.json` or durable `/assets/...` paths directly into **ClipForge**, **HotClip**, **Dramake**, **CutBridge**, or FFmpeg — never depend on expiring vendor CDN URLs.
 
-## HTTP & CLI Quick Reference
+## HTTP, SDK & CLI Quick Reference
 
 ```bash
-# Zero-key local dry-run gateway + Studio Dashboard at http://127.0.0.1:8787
+# Zero-key local dry-run gateway + 4-Tab Broadcast Console at http://127.0.0.1:8787
 muxgate serve --mode dry-run
 
-# Pre-flight cross-provider cost comparison
-muxgate estimate --model seedance-2.5 --duration 5 --resolution 1080p --audio --compare
+# Ingest shot-manifest.json v1.0 directly into a bounded-concurrency batch
+curl -s -X POST "http://127.0.0.1:8787/v1/media/batches/from-manifest?model=seedance-2.5&concurrency=4&max_cost_usd=8&wait=true" \
+  -H "Content-Type: application/json" --data-binary @shot-manifest.json
 
-# Submit & download mirrored clip
-muxgate submit --mode dry-run --model seedance-2.5 --prompt "neon rain in Tokyo" --max-cost 1.5 --out ./shot.mp4
+# Upload content-addressed reference asset (asset_<sha256>)
+curl -s -X POST http://127.0.0.1:8787/v1/assets/upload -F "file=@hero.png"
 
-# Inspect budget & cache savings
-muxgate budget
-muxgate doctor
+# Inspect live SSE events & OpenAPI 3.1 spec
+curl -N http://127.0.0.1:8787/v1/events
+curl -s http://127.0.0.1:8787/openapi.yaml
 ```

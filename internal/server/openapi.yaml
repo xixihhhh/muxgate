@@ -1,0 +1,904 @@
+openapi: 3.1.0
+info:
+  title: MuxGate Async Multimodal Media Gateway API
+  version: 0.2.0
+  summary: Single-binary async AI video, image & audio gateway with SHA-256 cache, batch matrix engine, HMAC webhooks, multi-project quotas, Asset Vault, and live SSE.
+  description: |
+    MuxGate is a pure-Go (`CGO_ENABLED=0`) async multimodal media gateway for AI video
+    (Seedance, Kling, Wan, MiniMax, Veo, Fal, Replicate, ComfyUI), image, and audio/TTS models.
+    It provides content-addressed SHA-256 deduplication caching, durable local/S3 auto-mirroring,
+    hard USD budget circuit breakers, `shot-manifest.json` v1.0 batch rendering, multi-project
+    tenant quotas, HMAC-SHA256 webhooks with exponential retry, real-time SSE telemetry, and
+    10 budget-guarded stdio MCP tools.
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+servers:
+  - url: http://127.0.0.1:8787
+    description: Local MuxGate Gateway
+security:
+  - bearerAuth: []
+  - apiKeyHeader: []
+  - {}
+tags:
+  - name: Jobs
+    description: Unified async multimodal media generation jobs
+  - name: Batches
+    description: Bounded-concurrency batch & shot-manifest.json v1.0 matrix engine
+  - name: Assets
+    description: Content-addressed reference asset upload, deduplication, vault listing & purge
+  - name: Projects
+    description: Multi-project tenants, API keys & isolated USD budget quotas
+  - name: Telemetry
+    description: Real-time SSE stream, provider P50/P95 telemetry & HMAC webhook delivery ledger
+  - name: OpenAI
+    description: OpenAI-compatible convenience routes
+  - name: System
+    description: Health, Prometheus metrics & OpenAPI schema
+paths:
+  /healthz:
+    get:
+      tags: [System]
+      summary: Gateway liveness & runtime metadata
+      security: []
+      responses:
+        "200":
+          description: Gateway healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, examples: ["ok"] }
+                  version: { type: string, examples: ["0.2.0"] }
+                  mode: { type: string, enum: [live, vcr, dry-run] }
+                  cache_enabled: { type: boolean }
+                  active_jobs: { type: integer }
+                  vcr_cassettes: { type: integer }
+                  sse_subscribers: { type: integer }
+                  timestamp: { type: string, format: date-time }
+
+  /metrics:
+    get:
+      tags: [System]
+      summary: Prometheus exposition metrics
+      security: []
+      responses:
+        "200":
+          description: Prometheus text format metrics
+          content:
+            text/plain:
+              schema: { type: string }
+
+  /openapi.yaml:
+    get:
+      tags: [System]
+      summary: OpenAPI 3.1 specification (YAML)
+      security: []
+      responses:
+        "200":
+          description: OpenAPI 3.1 YAML document
+          content:
+            application/yaml:
+              schema: { type: string }
+
+  /v1/media/jobs:
+    post:
+      tags: [Jobs]
+      summary: Submit an async multimodal generation job
+      parameters:
+        - $ref: "#/components/parameters/ProjectHeader"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JobRequest"
+      responses:
+        "200":
+          description: Job reached terminal state (cache hit, dry-run, VCR replay, or wait=true)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        "202":
+          description: Job accepted for async background execution
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "402":
+          $ref: "#/components/responses/BudgetExceeded"
+    get:
+      tags: [Jobs]
+      summary: List media jobs ordered newest-first
+      parameters:
+        - $ref: "#/components/parameters/ProjectHeader"
+        - name: limit
+          in: query
+          schema: { type: integer, default: 50, maximum: 500 }
+        - name: status
+          in: query
+          schema: { type: string, enum: [queued, running, mirroring, succeeded, failed, cancelled] }
+        - name: modality
+          in: query
+          schema: { type: string, enum: [video, image, audio] }
+        - name: project
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Job list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  object: { type: string, const: list }
+                  total: { type: integer }
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Job" }
+
+  /v1/media/jobs/{id}:
+    get:
+      tags: [Jobs]
+      summary: Get single media job by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Job detail
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      tags: [Jobs]
+      summary: Cancel an in-flight media job and release reserved USD budget
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Cancelled job
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/media/estimate:
+    post:
+      tags: [Jobs]
+      summary: Pre-flight USD cost estimation & cross-provider comparison
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EstimateRequest" }
+      responses:
+        "200":
+          description: Cost breakdown and optional sorted comparisons
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EstimateResponse" }
+
+  /v1/media/batches:
+    post:
+      tags: [Batches]
+      summary: Submit a bounded-concurrency (1..16) media batch with hard max_cost_usd breaker
+      parameters:
+        - $ref: "#/components/parameters/ProjectHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BatchRequest" }
+      responses:
+        "200":
+          description: Completed batch (when wait=true)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Batch" }
+        "202":
+          description: Batch accepted for bounded background execution
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Batch" }
+    get:
+      tags: [Batches]
+      summary: List batches ordered newest-first
+      parameters:
+        - $ref: "#/components/parameters/ProjectHeader"
+        - name: limit
+          in: query
+          schema: { type: integer, default: 50, maximum: 200 }
+        - name: status
+          in: query
+          schema: { type: string, enum: [queued, running, completed, partial, failed] }
+        - name: project
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Batch list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  object: { type: string, const: list }
+                  total: { type: integer }
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Batch" }
+
+  /v1/media/batches/from-manifest:
+    post:
+      tags: [Batches]
+      summary: Ingest a shot-manifest.json v1.0 and render all shots into a resolved manifest
+      description: Accepts either a raw `shot-manifest.json` v1.0 document (with optional query overrides) or a wrapper object `{ manifest, model, resolution, audio, concurrency, max_cost_usd, wait }`.
+      parameters:
+        - $ref: "#/components/parameters/ProjectHeader"
+        - name: model
+          in: query
+          schema: { type: string }
+        - name: resolution
+          in: query
+          schema: { type: string }
+        - name: concurrency
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 16 }
+        - name: max_cost_usd
+          in: query
+          schema: { type: number }
+        - name: wait
+          in: query
+          schema: { type: boolean }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: "#/components/schemas/ManifestBatchRequest"
+                - $ref: "#/components/schemas/ShotManifest"
+      responses:
+        "200":
+          description: Completed manifest batch with resolved_manifest pointing to /assets/... URIs
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Batch" }
+        "202":
+          description: Manifest batch accepted asynchronously
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Batch" }
+
+  /v1/media/batches/{id}:
+    get:
+      tags: [Batches]
+      summary: Get batch progress counters, item results, and resolved shot-manifest.json
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Batch detail
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Batch" }
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/media/batches/{id}/manifest:
+    get:
+      tags: [Batches]
+      summary: Export resolved shot-manifest.json v1.0 pointing to mirrored /assets/... URIs
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Resolved shot-manifest.json v1.0 document
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ShotManifest" }
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Batch has not reached a terminal state yet
+
+  /v1/projects:
+    post:
+      tags: [Projects]
+      summary: Create or update a multi-tenant project with isolated USD budget caps & optional Bearer key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProjectRequest" }
+      responses:
+        "201":
+          description: Project saved with live budget summary
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProjectSummary" }
+    get:
+      tags: [Projects]
+      summary: List all projects (including default) with isolated spend & cache-savings ledgers
+      responses:
+        "200":
+          description: Project list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  object: { type: string, const: list }
+                  total: { type: integer }
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/ProjectSummary" }
+
+  /v1/budget:
+    get:
+      tags: [Projects]
+      summary: Get global or per-project live USD spend, remaining caps & cache savings
+      parameters:
+        - $ref: "#/components/parameters/ProjectHeader"
+        - name: project
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Budget status snapshot
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BudgetStatus" }
+
+  /v1/assets/upload:
+    post:
+      tags: [Assets]
+      summary: Upload a reference asset with content-addressed SHA-256 deduplication (`asset_<sha256>`)
+      parameters:
+        - $ref: "#/components/parameters/ProjectHeader"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+                modality: { type: string, enum: [video, image, audio] }
+                prompt: { type: string }
+                project_id: { type: string }
+          application/json:
+            schema:
+              type: object
+              required: [data_base64]
+              properties:
+                data_base64: { type: string, description: "Raw base64 or data URI" }
+                content_type: { type: string }
+                filename: { type: string }
+                modality: { type: string, enum: [video, image, audio] }
+                prompt: { type: string }
+                project_id: { type: string }
+      responses:
+        "201":
+          description: New asset stored by SHA-256
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssetUploadResponse" }
+        "200":
+          description: Identical asset already present (deduplicated=true)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssetUploadResponse" }
+
+  /v1/assets:
+    get:
+      tags: [Assets]
+      summary: List & search Vault assets (generated + uploaded reference assets)
+      parameters:
+        - $ref: "#/components/parameters/ProjectHeader"
+        - name: q
+          in: query
+          schema: { type: string }
+        - name: modality
+          in: query
+          schema: { type: string, enum: [video, image, audio] }
+        - name: model
+          in: query
+          schema: { type: string }
+        - name: source
+          in: query
+          schema: { type: string, enum: [upload, generated] }
+        - name: project
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 50, maximum: 200 }
+      responses:
+        "200":
+          description: Asset list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  object: { type: string, const: list }
+                  total: { type: integer }
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Asset" }
+
+  /v1/assets/{id}:
+    delete:
+      tags: [Assets]
+      summary: Purge an asset from Vault disk and persistent index
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Asset deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deleted: { type: boolean }
+                  id: { type: string }
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /assets/{id}:
+    get:
+      tags: [Assets]
+      summary: Stream immutable content-addressed asset bytes (supports HTTP Range)
+      security: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Binary media payload
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/events:
+    get:
+      tags: [Telemetry]
+      summary: Real-time Server-Sent Events (SSE) stream of job, batch, budget, asset & webhook events
+      parameters:
+        - $ref: "#/components/parameters/ProjectHeader"
+        - name: project
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: text/event-stream SSE feed
+          content:
+            text/event-stream:
+              schema: { type: string }
+
+  /v1/providers:
+    get:
+      tags: [Telemetry]
+      summary: List configured providers and modality fallback chains
+      responses:
+        "200":
+          description: Provider configuration & routes
+
+  /v1/providers/stats:
+    get:
+      tags: [Telemetry]
+      summary: Per-provider telemetry (requests, success rate %, P50/P95 latency, spend & fallback recoveries)
+      responses:
+        "200":
+          description: Provider telemetry summary and per-provider rows
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  object: { type: string, const: list }
+                  mode: { type: string }
+                  summary: { type: object }
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/ProviderStats" }
+
+  /v1/webhooks/deliveries:
+    get:
+      tags: [Telemetry]
+      summary: Query HMAC-SHA256 webhook delivery & retry ledger
+      parameters:
+        - $ref: "#/components/parameters/ProjectHeader"
+        - name: limit
+          in: query
+          schema: { type: integer, default: 50, maximum: 200 }
+        - name: event
+          in: query
+          schema: { type: string }
+        - name: status
+          in: query
+          schema: { type: string, enum: [pending, retrying, delivered, failed] }
+        - name: project
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Webhook delivery ledger
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  object: { type: string, const: list }
+                  total: { type: integer }
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/WebhookDelivery" }
+
+  /v1/models:
+    get:
+      tags: [OpenAI]
+      summary: OpenAI-compatible model catalog with USD pricing metadata
+      parameters:
+        - name: modality
+          in: query
+          schema: { type: string, enum: [video, image, audio] }
+      responses:
+        "200":
+          description: Model list
+
+  /v1/videos/generations:
+    post:
+      tags: [OpenAI]
+      summary: OpenAI-compatible video generation endpoint
+      parameters:
+        - $ref: "#/components/parameters/ProjectHeader"
+      responses:
+        "200":
+          description: Video generation response
+
+  /v1/images/generations:
+    post:
+      tags: [OpenAI]
+      summary: OpenAI-compatible image generation endpoint
+      parameters:
+        - $ref: "#/components/parameters/ProjectHeader"
+      responses:
+        "200":
+          description: Image generation response
+
+  /v1/audio/speech:
+    post:
+      tags: [OpenAI]
+      summary: OpenAI-compatible TTS streaming raw audio bytes with X-MuxGate-Cache headers
+      parameters:
+        - $ref: "#/components/parameters/ProjectHeader"
+      responses:
+        "200":
+          description: Audio binary stream
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+    apiKeyHeader:
+      type: apiKey
+      in: header
+      name: X-API-Key
+
+  parameters:
+    ProjectHeader:
+      name: X-MuxGate-Project
+      in: header
+      required: false
+      description: Multi-tenant project ID for isolated daily/monthly USD caps and ledgers
+      schema: { type: string }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema: { type: string }
+
+  responses:
+    Unauthorized:
+      description: Missing or invalid Bearer / API key
+    NotFound:
+      description: Resource not found
+    BudgetExceeded:
+      description: Hard USD budget circuit breaker triggered (HTTP 402 Payment Required)
+
+  schemas:
+    JobRequest:
+      type: object
+      required: [prompt]
+      properties:
+        model: { type: string, examples: ["seedance-2.5"] }
+        modality: { type: string, enum: [video, image, audio] }
+        prompt: { type: string }
+        negative_prompt: { type: string }
+        seed: { type: integer }
+        duration_sec: { type: number }
+        resolution: { type: string, examples: ["1080p", "720p", "1024x1024"] }
+        aspect_ratio: { type: string, examples: ["16:9", "9:16"] }
+        audio: { type: boolean }
+        voice: { type: string }
+        input_image_url: { type: string }
+        reference_urls: { type: array, items: { type: string } }
+        reference_asset_ids: { type: array, items: { type: string } }
+        project_id: { type: string }
+        cache: { type: string, enum: [default, bypass, refresh, only] }
+        idempotency_key: { type: string }
+        webhook_url: { type: string, format: uri }
+        webhook_secret: { type: string }
+        fallback_models: { type: array, items: { type: string } }
+        max_cost_usd: { type: number }
+        wait: { type: boolean }
+
+    Asset:
+      type: object
+      properties:
+        id: { type: string }
+        sha256: { type: string }
+        modality: { type: string }
+        content_type: { type: string }
+        extension: { type: string }
+        size_bytes: { type: integer }
+        url: { type: string }
+        s3_url: { type: string }
+        source: { type: string, enum: [generated, upload] }
+        filename: { type: string }
+        project_id: { type: string }
+        model: { type: string }
+        provider: { type: string }
+        prompt: { type: string }
+        created_at: { type: string, format: date-time }
+
+    AssetUploadResponse:
+      type: object
+      properties:
+        id: { type: string, examples: ["asset_e3b0c442..."] }
+        sha256: { type: string }
+        url: { type: string }
+        deduplicated: { type: boolean }
+        asset: { $ref: "#/components/schemas/Asset" }
+
+    Job:
+      type: object
+      properties:
+        id: { type: string }
+        project_id: { type: string }
+        batch_id: { type: string }
+        status: { type: string, enum: [queued, running, mirroring, succeeded, failed, cancelled] }
+        mode: { type: string }
+        provider: { type: string }
+        model: { type: string }
+        modality: { type: string }
+        cache_key: { type: string }
+        cache_hit: { type: boolean }
+        fallback_used: { type: boolean }
+        dry_run: { type: boolean }
+        estimated_usd: { type: number }
+        cost_usd: { type: number }
+        saved_usd: { type: number }
+        assets: { type: array, items: { $ref: "#/components/schemas/Asset" } }
+        error: { type: string }
+        latency_ms: { type: integer }
+        created_at: { type: string, format: date-time }
+
+    EstimateRequest:
+      type: object
+      properties:
+        model: { type: string }
+        modality: { type: string }
+        prompt: { type: string }
+        duration_sec: { type: number }
+        resolution: { type: string }
+        audio: { type: boolean }
+        count: { type: integer }
+        compare: { type: boolean }
+
+    EstimateResponse:
+      type: object
+      properties:
+        currency: { type: string }
+        primary: { type: object }
+        comparisons: { type: array, items: { type: object } }
+
+    BatchRequest:
+      type: object
+      required: [items]
+      properties:
+        name: { type: string }
+        project_id: { type: string }
+        concurrency: { type: integer, minimum: 1, maximum: 16 }
+        max_cost_usd: { type: number }
+        default_model: { type: string }
+        fallback_models: { type: array, items: { type: string } }
+        webhook_url: { type: string }
+        webhook_secret: { type: string }
+        wait: { type: boolean }
+        items:
+          type: array
+          items:
+            type: object
+            required: [request]
+            properties:
+              id: { type: string }
+              title: { type: string }
+              request: { $ref: "#/components/schemas/JobRequest" }
+
+    ShotManifest:
+      type: object
+      required: [schema_version, shots]
+      properties:
+        schema_version: { type: string, const: "1.0" }
+        source_tool: { type: string }
+        title: { type: string }
+        fps: { type: number }
+        aspect_ratio: { type: string }
+        tracks: { type: array, items: { type: object } }
+        shots:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              title: { type: string }
+              source_uri: { type: string }
+              source_in_s: { type: number }
+              source_out_s: { type: number }
+              timeline_in_s: { type: number }
+              timeline_out_s: { type: number }
+              prompt: { type: ["string", "null"] }
+              model: { type: string }
+
+    ManifestBatchRequest:
+      type: object
+      required: [manifest]
+      properties:
+        manifest: { $ref: "#/components/schemas/ShotManifest" }
+        name: { type: string }
+        project_id: { type: string }
+        model: { type: string }
+        resolution: { type: string }
+        audio: { type: boolean }
+        concurrency: { type: integer, minimum: 1, maximum: 16 }
+        max_cost_usd: { type: number }
+        fallback_models: { type: array, items: { type: string } }
+        webhook_url: { type: string }
+        webhook_secret: { type: string }
+        wait: { type: boolean }
+
+    Batch:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        project_id: { type: string }
+        source: { type: string, enum: [batch, shot-manifest] }
+        status: { type: string, enum: [queued, running, completed, partial, failed] }
+        concurrency: { type: integer }
+        max_cost_usd: { type: ["number", "null"] }
+        budget_tripped: { type: boolean }
+        total: { type: integer }
+        completed: { type: integer }
+        succeeded: { type: integer }
+        failed: { type: integer }
+        cached: { type: integer }
+        estimated_usd: { type: number }
+        cost_usd: { type: number }
+        saved_usd: { type: number }
+        items: { type: array, items: { type: object } }
+        resolved_manifest: { $ref: "#/components/schemas/ShotManifest" }
+
+    ProjectRequest:
+      type: object
+      required: [id]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        daily_limit_usd: { type: number }
+        monthly_limit_usd: { type: number }
+        per_job_limit_usd: { type: number }
+        api_key: { type: string }
+        webhook_url: { type: string }
+        webhook_secret: { type: string }
+
+    ProjectSummary:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        daily_limit_usd: { type: number }
+        monthly_limit_usd: { type: number }
+        per_job_limit_usd: { type: number }
+        has_api_key: { type: boolean }
+        webhook_url: { type: string }
+        budget: { $ref: "#/components/schemas/BudgetStatus" }
+
+    BudgetStatus:
+      type: object
+      properties:
+        project_id: { type: string }
+        daily_limit_usd: { type: number }
+        monthly_limit_usd: { type: number }
+        per_job_limit_usd: { type: number }
+        daily_spent_usd: { type: number }
+        monthly_spent_usd: { type: number }
+        total_spent_usd: { type: number }
+        reserved_usd: { type: number }
+        daily_remaining_usd: { type: number }
+        monthly_remaining_usd: { type: number }
+        saved_usd: { type: number }
+        cache_hits: { type: integer }
+        cache_misses: { type: integer }
+        cache_hit_rate: { type: number }
+        total_jobs: { type: integer }
+        budget_rejections: { type: integer }
+        fallback_recoveries: { type: integer }
+
+    ProviderStats:
+      type: object
+      properties:
+        provider: { type: string }
+        configured: { type: boolean }
+        local: { type: boolean }
+        models_count: { type: integer }
+        requests: { type: integer }
+        succeeded: { type: integer }
+        failed: { type: integer }
+        cache_hits: { type: integer }
+        success_rate_pct: { type: number }
+        p50_latency_ms: { type: integer }
+        p95_latency_ms: { type: integer }
+        avg_latency_ms: { type: integer }
+        spend_usd: { type: number }
+        saved_usd: { type: number }
+        fallback_recoveries: { type: integer }
+        fallbacks_triggered: { type: integer }
+
+    WebhookDelivery:
+      type: object
+      properties:
+        id: { type: string }
+        event: { type: string }
+        target_url: { type: string }
+        job_id: { type: string }
+        batch_id: { type: string }
+        project_id: { type: string }
+        signed: { type: boolean }
+        signature: { type: string }
+        status: { type: string, enum: [pending, retrying, delivered, failed] }
+        attempts: { type: integer }
+        max_attempts: { type: integer }
+        status_code: { type: integer }
+        error: { type: string }
+        latency_ms: { type: integer }
+        created_at: { type: string, format: date-time }

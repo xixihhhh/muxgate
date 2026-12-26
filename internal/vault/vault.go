@@ -81,6 +81,7 @@ func (v *Vault) StoreBytes(ctx context.Context, data []byte, modality media.Moda
 		LocalPath:   localPath,
 		URL:         assetURL,
 		SourceURL:   sourceURL,
+		Source:      "generated",
 		Provider:    provider,
 		Model:       model,
 		Prompt:      prompt,
@@ -125,17 +126,114 @@ func (v *Vault) MirrorURL(ctx context.Context, remoteURL string, headers map[str
 	return asset, data, err
 }
 
+// StoreUpload stores an uploaded reference asset keyed strictly by its SHA-256 content digest
+// (`asset_<sha256>`), deduplicating identical bytes automatically.
+func (v *Vault) StoreUpload(ctx context.Context, data []byte, modality media.Modality, contentType, filename, projectID, prompt string) (media.Asset, bool, error) {
+	if len(data) == 0 {
+		return media.Asset{}, false, fmt.Errorf("cannot store empty upload")
+	}
+	if contentType == "" {
+		contentType = http.DetectContentType(data)
+	}
+	ext := normalizeExt(filepath.Ext(filename), contentType, modality)
+	if modality == "" {
+		modality = inferModality(contentType, ext)
+	}
+	hash := media.HashBytes(data)
+	id := "asset_" + hash
+	diskName := id + ext
+	localPath := filepath.Join(v.assetsDir, diskName)
+
+	deduplicated := false
+	if _, err := os.Stat(localPath); err == nil {
+		deduplicated = true
+	} else if existingPath, err2 := v.ResolvePath(id); err2 == nil {
+		localPath = existingPath
+		ext = filepath.Ext(existingPath)
+		deduplicated = true
+	} else {
+		tmpPath := localPath + ".tmp"
+		if err := os.WriteFile(tmpPath, data, 0o644); err != nil {
+			return media.Asset{}, false, fmt.Errorf("write upload temp file: %w", err)
+		}
+		if err := os.Rename(tmpPath, localPath); err != nil {
+			_ = os.Remove(tmpPath)
+			return media.Asset{}, false, fmt.Errorf("commit upload file: %w", err)
+		}
+	}
+
+	assetURL := "/assets/" + id
+	if v.publicBaseURL != "" {
+		assetURL = v.publicBaseURL + "/assets/" + id
+	}
+
+	asset := media.Asset{
+		ID:          id,
+		SHA256:      hash,
+		Modality:    modality,
+		ContentType: contentType,
+		Extension:   ext,
+		SizeBytes:   int64(len(data)),
+		LocalPath:   localPath,
+		URL:         assetURL,
+		Source:      "upload",
+		Filename:    filepath.Base(strings.TrimSpace(filename)),
+		ProjectID:   projectID,
+		Prompt:      prompt,
+		CreatedAt:   time.Now().UTC(),
+	}
+
+	if !deduplicated && v.s3.Enabled && v.s3.Bucket != "" && v.s3.Endpoint != "" {
+		s3URL, err := v.uploadS3(ctx, diskName, data, contentType)
+		if err != nil {
+			return asset, false, fmt.Errorf("mirror uploaded asset to S3: %w", err)
+		}
+		asset.S3URL = s3URL
+	}
+	return asset, deduplicated, nil
+}
+
+// Delete removes an asset file from local vault storage.
+func (v *Vault) Delete(assetID string) error {
+	p, err := v.ResolvePath(assetID)
+	if err != nil {
+		return err
+	}
+	return os.Remove(p)
+}
+
 // ResolvePath safely resolves an asset ID to a file path inside assetsDir.
+// Supports both exact filename IDs (`<hash>.mp4`) and content-addressed upload IDs (`asset_<sha256>`).
 func (v *Vault) ResolvePath(assetID string) (string, error) {
 	clean := filepath.Base(strings.TrimSpace(assetID))
 	if clean == "" || clean == "." || clean == ".." || strings.Contains(clean, string(os.PathSeparator)) {
 		return "", fmt.Errorf("invalid asset id")
 	}
 	full := filepath.Join(v.assetsDir, clean)
-	if _, err := os.Stat(full); err != nil {
-		return "", err
+	if _, err := os.Stat(full); err == nil {
+		return full, nil
 	}
-	return full, nil
+	// Try matching extension for content-addressed asset_<sha256>
+	matches, err := filepath.Glob(filepath.Join(v.assetsDir, clean+".*"))
+	if err == nil {
+		for _, m := range matches {
+			if !strings.HasSuffix(m, ".tmp") {
+				return m, nil
+			}
+		}
+	}
+	return "", os.ErrNotExist
+}
+
+func inferModality(contentType, ext string) media.Modality {
+	ct := strings.ToLower(contentType)
+	if strings.HasPrefix(ct, "video/") || ext == ".mp4" || ext == ".webm" || ext == ".mov" {
+		return media.ModalityVideo
+	}
+	if strings.HasPrefix(ct, "audio/") || ext == ".mp3" || ext == ".wav" || ext == ".ogg" || ext == ".m4a" {
+		return media.ModalityAudio
+	}
+	return media.ModalityImage
 }
 
 // uploadS3 performs a pure-Go AWS Signature Version 4 PUT upload (works with S3, R2, MinIO).

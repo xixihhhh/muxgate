@@ -3,6 +3,7 @@ package budget
 import (
 	"fmt"
 	"math"
+	"strings"
 	"sync"
 
 	"github.com/xixihhhh/muxgate/internal/config"
@@ -12,6 +13,7 @@ import (
 
 // ExceededError is returned whenever a hard USD budget limit prevents an upstream API call.
 type ExceededError struct {
+	ProjectID           string  `json:"project_id,omitempty"`
 	LimitType           string  `json:"limit_type"` // "per_job" | "max_cost_usd" | "daily" | "monthly"
 	EstimatedUSD        float64 `json:"estimated_usd"`
 	LimitUSD            float64 `json:"limit_usd"`
@@ -24,45 +26,74 @@ func (e *ExceededError) Error() string {
 	return e.Message
 }
 
-// Reservation represents an in-flight USD budget hold.
+// Reservation represents an in-flight USD budget hold scoped to a project.
 type Reservation struct {
 	JobID     string
+	ProjectID string
 	AmountUSD float64
 }
 
-// Guard enforces hard USD spending limits across concurrent jobs.
+type resEntry struct {
+	projectID string
+	amountUSD float64
+}
+
+// Guard enforces hard USD spending limits globally and per-project across concurrent jobs.
 type Guard struct {
 	mu           sync.Mutex
 	cfg          config.BudgetConfig
 	store        *store.Store
-	reservations map[string]float64
+	reservations map[string]resEntry
 }
 
 func NewGuard(cfg config.BudgetConfig, st *store.Store) *Guard {
 	return &Guard{
 		cfg:          cfg,
 		store:        st,
-		reservations: make(map[string]float64),
+		reservations: make(map[string]resEntry),
 	}
 }
 
-// Reserve atomically verifies per-job, max_cost_usd, daily, and monthly caps and reserves estimatedUSD.
+func (g *Guard) limitsForProject(projectID string) (daily, monthly, perJob float64) {
+	pid := store.NormalizeProjectID(projectID)
+	if proj, ok := g.store.GetProject(pid); ok {
+		daily = proj.DailyLimitUSD
+		monthly = proj.MonthlyLimitUSD
+		perJob = proj.PerJobLimitUSD
+		if perJob <= 0 {
+			perJob = g.cfg.PerJobUSD
+		}
+		return daily, monthly, perJob
+	}
+	return g.cfg.DailyUSD, g.cfg.MonthlyUSD, g.cfg.PerJobUSD
+}
+
+// Reserve atomically verifies limits for the default project and reserves estimatedUSD.
 func (g *Guard) Reserve(jobID string, estimatedUSD float64, reqMaxCost *float64) (*Reservation, error) {
+	return g.ReserveForProject(jobID, store.DefaultProjectID, estimatedUSD, reqMaxCost)
+}
+
+// ReserveForProject atomically verifies per-job, max_cost_usd, daily, and monthly caps
+// isolated to projectID and reserves estimatedUSD.
+func (g *Guard) ReserveForProject(jobID, projectID string, estimatedUSD float64, reqMaxCost *float64) (*Reservation, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 
 	if estimatedUSD < 0 {
 		estimatedUSD = 0
 	}
+	pid := store.NormalizeProjectID(projectID)
+	dailyCap, monthlyCap, perJobCap := g.limitsForProject(pid)
 
-	summary := g.store.SpendSummary()
-	reserved := g.totalReservedLocked()
-	remDaily := remaining(g.cfg.DailyUSD, summary.DailySpentUSD+reserved)
-	remMonthly := remaining(g.cfg.MonthlyUSD, summary.MonthlySpentUSD+reserved)
+	summary := g.store.SpendSummaryForProject(pid)
+	reserved := g.reservedForProjectLocked(pid)
+	remDaily := remaining(dailyCap, summary.DailySpentUSD+reserved)
+	remMonthly := remaining(monthlyCap, summary.MonthlySpentUSD+reserved)
 
 	if reqMaxCost != nil && *reqMaxCost >= 0 && estimatedUSD > *reqMaxCost+1e-9 {
-		_ = g.store.IncrCounter("budget_rejections", 1)
+		_ = g.store.IncrProjectCounter(pid, "budget_rejections", 1)
 		return nil, &ExceededError{
+			ProjectID:           pid,
 			LimitType:           "max_cost_usd",
 			EstimatedUSD:        round4(estimatedUSD),
 			LimitUSD:            round4(*reqMaxCost),
@@ -72,44 +103,47 @@ func (g *Guard) Reserve(jobID string, estimatedUSD float64, reqMaxCost *float64)
 		}
 	}
 
-	if g.cfg.PerJobUSD > 0 && estimatedUSD > g.cfg.PerJobUSD+1e-9 {
-		_ = g.store.IncrCounter("budget_rejections", 1)
+	if perJobCap > 0 && estimatedUSD > perJobCap+1e-9 {
+		_ = g.store.IncrProjectCounter(pid, "budget_rejections", 1)
 		return nil, &ExceededError{
+			ProjectID:           pid,
 			LimitType:           "per_job",
 			EstimatedUSD:        round4(estimatedUSD),
-			LimitUSD:            round4(g.cfg.PerJobUSD),
+			LimitUSD:            round4(perJobCap),
 			RemainingDailyUSD:   remDaily,
 			RemainingMonthlyUSD: remMonthly,
-			Message:             fmt.Sprintf("estimated cost $%.4f exceeds per-job limit $%.4f", estimatedUSD, g.cfg.PerJobUSD),
+			Message:             fmt.Sprintf("estimated cost $%.4f exceeds per-job limit $%.4f (project %s)", estimatedUSD, perJobCap, pid),
 		}
 	}
 
-	if g.cfg.DailyUSD > 0 && summary.DailySpentUSD+reserved+estimatedUSD > g.cfg.DailyUSD+1e-9 {
-		_ = g.store.IncrCounter("budget_rejections", 1)
+	if dailyCap > 0 && summary.DailySpentUSD+reserved+estimatedUSD > dailyCap+1e-9 {
+		_ = g.store.IncrProjectCounter(pid, "budget_rejections", 1)
 		return nil, &ExceededError{
+			ProjectID:           pid,
 			LimitType:           "daily",
 			EstimatedUSD:        round4(estimatedUSD),
-			LimitUSD:            round4(g.cfg.DailyUSD),
+			LimitUSD:            round4(dailyCap),
 			RemainingDailyUSD:   remDaily,
 			RemainingMonthlyUSD: remMonthly,
-			Message:             fmt.Sprintf("daily budget exceeded: estimated $%.4f, remaining daily budget $%.4f of $%.2f", estimatedUSD, remDaily, g.cfg.DailyUSD),
+			Message:             fmt.Sprintf("daily budget exceeded for project %s: estimated $%.4f, remaining daily budget $%.4f of $%.2f", pid, estimatedUSD, remDaily, dailyCap),
 		}
 	}
 
-	if g.cfg.MonthlyUSD > 0 && summary.MonthlySpentUSD+reserved+estimatedUSD > g.cfg.MonthlyUSD+1e-9 {
-		_ = g.store.IncrCounter("budget_rejections", 1)
+	if monthlyCap > 0 && summary.MonthlySpentUSD+reserved+estimatedUSD > monthlyCap+1e-9 {
+		_ = g.store.IncrProjectCounter(pid, "budget_rejections", 1)
 		return nil, &ExceededError{
+			ProjectID:           pid,
 			LimitType:           "monthly",
 			EstimatedUSD:        round4(estimatedUSD),
-			LimitUSD:            round4(g.cfg.MonthlyUSD),
+			LimitUSD:            round4(monthlyCap),
 			RemainingDailyUSD:   remDaily,
 			RemainingMonthlyUSD: remMonthly,
-			Message:             fmt.Sprintf("monthly budget exceeded: estimated $%.4f, remaining monthly budget $%.4f of $%.2f", estimatedUSD, remMonthly, g.cfg.MonthlyUSD),
+			Message:             fmt.Sprintf("monthly budget exceeded for project %s: estimated $%.4f, remaining monthly budget $%.4f of $%.2f", pid, estimatedUSD, remMonthly, monthlyCap),
 		}
 	}
 
-	g.reservations[jobID] = estimatedUSD
-	return &Reservation{JobID: jobID, AmountUSD: estimatedUSD}, nil
+	g.reservations[jobID] = resEntry{projectID: pid, amountUSD: estimatedUSD}
+	return &Reservation{JobID: jobID, ProjectID: pid, AmountUSD: estimatedUSD}, nil
 }
 
 // Release frees an in-flight reservation without charging spend (e.g. failed/cancelled job).
@@ -127,33 +161,56 @@ func (g *Guard) Commit(res *Reservation, entry store.SpendEntry) error {
 	g.mu.Lock()
 	if res != nil {
 		delete(g.reservations, res.JobID)
+		if entry.ProjectID == "" {
+			entry.ProjectID = res.ProjectID
+		}
 	}
 	g.mu.Unlock()
 	return g.store.RecordSpend(entry)
 }
 
-// Status returns a live snapshot of spend, savings, reservations, and cache efficiency.
+// Status returns a global live snapshot of spend, savings, reservations, and cache efficiency.
 func (g *Guard) Status() media.BudgetStatus {
+	return g.StatusForProject("")
+}
+
+// StatusForProject returns global budget status when projectID == "", or isolated project status otherwise.
+func (g *Guard) StatusForProject(projectID string) media.BudgetStatus {
+	pf := strings.TrimSpace(projectID)
+
 	g.mu.Lock()
-	reserved := g.totalReservedLocked()
+	var reserved float64
+	if pf == "" {
+		reserved = g.totalReservedLocked()
+	} else {
+		reserved = g.reservedForProjectLocked(pf)
+	}
 	g.mu.Unlock()
 
-	s := g.store.SpendSummary()
+	var dailyCap, monthlyCap, perJobCap float64
+	if pf == "" {
+		dailyCap, monthlyCap, perJobCap = g.cfg.DailyUSD, g.cfg.MonthlyUSD, g.cfg.PerJobUSD
+	} else {
+		dailyCap, monthlyCap, perJobCap = g.limitsForProject(pf)
+	}
+
+	s := g.store.SpendSummaryForProject(pf)
 	hitRate := 0.0
 	if totalLookups := s.Counters.CacheHits + s.Counters.CacheMisses; totalLookups > 0 {
 		hitRate = round4(float64(s.Counters.CacheHits) / float64(totalLookups))
 	}
 
 	return media.BudgetStatus{
-		DailyLimitUSD:       round4(g.cfg.DailyUSD),
-		MonthlyLimitUSD:     round4(g.cfg.MonthlyUSD),
-		PerJobLimitUSD:      round4(g.cfg.PerJobUSD),
+		ProjectID:           pf,
+		DailyLimitUSD:       round4(dailyCap),
+		MonthlyLimitUSD:     round4(monthlyCap),
+		PerJobLimitUSD:      round4(perJobCap),
 		DailySpentUSD:       s.DailySpentUSD,
 		MonthlySpentUSD:     s.MonthlySpentUSD,
 		TotalSpentUSD:       s.TotalSpentUSD,
 		ReservedUSD:         round4(reserved),
-		DailyRemainingUSD:   remaining(g.cfg.DailyUSD, s.DailySpentUSD+reserved),
-		MonthlyRemainingUSD: remaining(g.cfg.MonthlyUSD, s.MonthlySpentUSD+reserved),
+		DailyRemainingUSD:   remaining(dailyCap, s.DailySpentUSD+reserved),
+		MonthlyRemainingUSD: remaining(monthlyCap, s.MonthlySpentUSD+reserved),
 		SavedUSD:            s.SavedUSD,
 		CacheHits:           s.Counters.CacheHits,
 		CacheMisses:         s.Counters.CacheMisses,
@@ -169,7 +226,18 @@ func (g *Guard) Status() media.BudgetStatus {
 func (g *Guard) totalReservedLocked() float64 {
 	sum := 0.0
 	for _, v := range g.reservations {
-		sum += v
+		sum += v.amountUSD
+	}
+	return sum
+}
+
+func (g *Guard) reservedForProjectLocked(projectID string) float64 {
+	pid := store.NormalizeProjectID(projectID)
+	sum := 0.0
+	for _, v := range g.reservations {
+		if v.projectID == pid {
+			sum += v.amountUSD
+		}
 	}
 	return sum
 }

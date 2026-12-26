@@ -27,19 +27,68 @@ type canonicalCachePayload struct {
 	ExtraParams    map[string]any `json:"extra_params,omitempty"`
 }
 
+// NormalizeReferenceDigest converts an asset reference (URL, /assets/asset_<sha256>, or asset_<sha256>)
+// into a deterministic content digest so jobs referencing uploaded content-addressed assets
+// get identical cross-provider cache keys regardless of host or URL path format.
+func NormalizeReferenceDigest(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	if sha := extractAssetSHA256(trimmed); sha != "" {
+		return "sha256:" + sha
+	}
+	return HashString(trimmed)
+}
+
+func extractAssetSHA256(s string) string {
+	// Strip query/fragment if present
+	if idx := strings.IndexAny(s, "?#"); idx >= 0 {
+		s = s[:idx]
+	}
+	idx := strings.LastIndex(s, "asset_")
+	if idx < 0 {
+		return ""
+	}
+	cand := s[idx+len("asset_"):]
+	// Strip optional file extension (e.g. asset_<64hex>.png)
+	if dot := strings.IndexByte(cand, '.'); dot >= 0 {
+		cand = cand[:dot]
+	}
+	if len(cand) != 64 {
+		return ""
+	}
+	for i := 0; i < len(cand); i++ {
+		c := cand[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) {
+			return ""
+		}
+	}
+	return strings.ToLower(cand)
+}
+
 // ComputeCacheKey computes a deterministic SHA-256 content-addressed cache key
 // over the normalized semantic parameters of a generation request.
 // Note: Go's encoding/json deterministically sorts map keys.
 func ComputeCacheKey(provider string, req JobRequest) string {
-	refs := make([]string, 0, len(req.ReferenceURLs)+1)
-	if strings.TrimSpace(req.InputImageURL) != "" {
-		refs = append(refs, HashString(strings.TrimSpace(req.InputImageURL)))
-	}
-	for _, r := range req.ReferenceURLs {
-		trimmed := strings.TrimSpace(r)
-		if trimmed != "" {
-			refs = append(refs, HashString(trimmed))
+	refs := make([]string, 0, len(req.ReferenceURLs)+len(req.ReferenceAssetIDs)+1)
+	seen := make(map[string]struct{})
+	addRef := func(r string) {
+		d := NormalizeReferenceDigest(r)
+		if d == "" {
+			return
 		}
+		if _, ok := seen[d]; !ok {
+			seen[d] = struct{}{}
+			refs = append(refs, d)
+		}
+	}
+	addRef(req.InputImageURL)
+	for _, r := range req.ReferenceURLs {
+		addRef(r)
+	}
+	for _, id := range req.ReferenceAssetIDs {
+		addRef(id)
 	}
 	slices.Sort(refs)
 

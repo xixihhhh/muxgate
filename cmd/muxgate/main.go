@@ -74,8 +74,8 @@ Usage:
   muxgate <command> [flags]
 
 Commands:
-  serve       Start HTTP gateway API + embedded Web Dashboard
-  mcp         Start native JSON-RPC 2.0 stdio MCP server (6 guarded tools)
+  serve       Start HTTP gateway API + embedded 4-Tab Web Dashboard + SSE
+  mcp         Start native JSON-RPC 2.0 stdio MCP server (10 guarded tools)
   estimate    Pre-flight USD cost estimation & cross-provider comparison
   submit      Submit a media job, wait for completion, and optionally save asset
   budget      Inspect daily/monthly spend, remaining caps, and cache savings

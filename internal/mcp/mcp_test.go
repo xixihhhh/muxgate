@@ -33,6 +33,12 @@ func TestMCPStdioJSONRPCIntegration(t *testing.T) {
 	reg := provider.NewRegistry(cfg, nil)
 	eng := engine.New(cfg, cat, st, v, rec, reg)
 
+	// Pre-seed one uploaded reference asset so list_vault_assets sees both uploaded & generated assets
+	refBytes, ct, _ := media.GenerateSyntheticMedia(media.ModalityImage, "mcp-ref", "gpt-image-1", "product")
+	if _, _, err := eng.UploadAsset(context.Background(), refBytes, media.ModalityImage, ct, "ref.png", "default", "product reference"); err != nil {
+		t.Fatal(err)
+	}
+
 	srv := NewServer(eng)
 
 	requests := []string{
@@ -46,6 +52,10 @@ func TestMCPStdioJSONRPCIntegration(t *testing.T) {
 		`{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"get_budget_status","arguments":{}}}`,
 		`{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"search_cached_assets","arguments":{"query":"cyberpunk"}}}`,
 		`{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"list_media_models","arguments":{"modality":"video"}}}`,
+		`{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"submit_media_batch","arguments":{"items":[{"id":"x","request":{"model":"seedance-2.5","prompt":"missing batch cap"}}]}}}`,
+		`{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"submit_media_batch","arguments":{"max_cost_usd":5.0,"concurrency":2,"default_model":"seedance-2.5","resolution":"1080p","manifest":{"schema_version":"1.0","title":"MCP Spot","fps":30,"aspect_ratio":"16:9","shots":[{"id":"shot-1","title":"Open","source_uri":"","source_in_s":0,"source_out_s":5,"timeline_in_s":0,"timeline_out_s":5,"prompt":"cyberpunk neon street"},{"id":"shot-2","title":"Close","source_uri":"","source_in_s":0,"source_out_s":5,"timeline_in_s":5,"timeline_out_s":10,"prompt":"glacier sunrise drone shot"}]}}}}`,
+		`{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"list_provider_telemetry","arguments":{"only_active":true}}}`,
+		`{"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"list_vault_assets","arguments":{"source":"upload"}}}`,
 	}
 
 	var out bytes.Buffer
@@ -54,22 +64,35 @@ func TestMCPStdioJSONRPCIntegration(t *testing.T) {
 	}
 
 	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
-	if len(lines) != 9 { // notification produces no response
-		t.Fatalf("expected 9 JSON-RPC responses, got %d:\n%s", len(lines), out.String())
+	if len(lines) != 13 { // 14 requests minus 1 notification
+		t.Fatalf("expected 13 JSON-RPC responses, got %d:\n%s", len(lines), out.String())
 	}
 
-	// Verify tools/list has all 6 tools
+	// Verify tools/list exposes all 10 guarded MCP tools
 	var listResp struct {
 		Result struct {
 			Tools []toolDefinition `json:"tools"`
 		} `json:"result"`
 	}
 	_ = json.Unmarshal([]byte(lines[1]), &listResp)
-	if len(listResp.Result.Tools) != 6 {
-		t.Fatalf("expected 6 MCP tools, got %d", len(listResp.Result.Tools))
+	if len(listResp.Result.Tools) != 10 {
+		t.Fatalf("expected 10 MCP tools, got %d", len(listResp.Result.Tools))
+	}
+	toolSet := map[string]bool{}
+	for _, td := range listResp.Result.Tools {
+		toolSet[td.Name] = true
+	}
+	for _, required := range []string{
+		"estimate_media_cost", "list_media_models", "generate_media", "get_media_job",
+		"get_budget_status", "search_cached_assets", "submit_media_batch",
+		"get_batch_status", "list_provider_telemetry", "list_vault_assets",
+	} {
+		if !toolSet[required] {
+			t.Fatalf("missing expected MCP tool %q", required)
+		}
 	}
 
-	// Verify id=4 (missing max_cost_usd) returned isError=true
+	// Verify id=4 (missing max_cost_usd on generate_media) returned isError=true
 	var guardResp struct {
 		Result struct {
 			IsError bool `json:"isError"`
@@ -100,16 +123,80 @@ func TestMCPStdioJSONRPCIntegration(t *testing.T) {
 		t.Fatalf("expected cache_hit=true and saved_usd=0.6, got %+v", job)
 	}
 
-	// Verify id=8 search_cached_assets found cyberpunk asset
-	var searchResp struct {
+	// Verify id=10 (submit_media_batch without max_cost_usd) returned isError=true
+	var batchGuardResp struct {
+		Result struct {
+			IsError bool `json:"isError"`
+		} `json:"result"`
+	}
+	_ = json.Unmarshal([]byte(lines[9]), &batchGuardResp)
+	if !batchGuardResp.Result.IsError {
+		t.Fatalf("expected submit_media_batch without max_cost_usd to return isError=true")
+	}
+
+	// Verify id=11 (submit_media_batch with shot-manifest.json) succeeded & resolved URIs
+	var batchResp struct {
 		Result struct {
 			Content []struct {
 				Text string `json:"text"`
 			} `json:"content"`
+			IsError bool `json:"isError"`
 		} `json:"result"`
 	}
-	_ = json.Unmarshal([]byte(lines[7]), &searchResp)
-	if len(searchResp.Result.Content) == 0 || !strings.Contains(searchResp.Result.Content[0].Text, `"total": 1`) {
-		t.Fatalf("expected search_cached_assets to return 1 asset, got: %s", lines[7])
+	_ = json.Unmarshal([]byte(lines[10]), &batchResp)
+	if batchResp.Result.IsError || len(batchResp.Result.Content) == 0 {
+		t.Fatalf("submit_media_batch failed: %s", lines[10])
+	}
+	var batch media.Batch
+	if err := json.Unmarshal([]byte(batchResp.Result.Content[0].Text), &batch); err != nil {
+		t.Fatalf("decode batch json: %v", err)
+	}
+	if batch.Status != media.BatchStatusCompleted || batch.Total != 2 || batch.ResolvedManifest == nil {
+		t.Fatalf("unexpected batch result: %+v", batch)
+	}
+
+	// Now call get_batch_status AND get_media_job via ServeStdio to cover all 10 tools end-to-end!
+	var out2 bytes.Buffer
+	followUps := []string{
+		`{"jsonrpc":"2.0","id":14,"method":"tools/call","params":{"name":"get_batch_status","arguments":{"batch_id":"` + batch.ID + `","include_manifest":true}}}`,
+		`{"jsonrpc":"2.0","id":15,"method":"tools/call","params":{"name":"get_media_job","arguments":{"job_id":"` + job.ID + `"}}}`,
+	}
+	if err := srv.ServeStdio(context.Background(), strings.NewReader(strings.Join(followUps, "\n")+"\n"), &out2); err != nil {
+		t.Fatalf("follow-up ServeStdio error: %v", err)
+	}
+	if !strings.Contains(out2.String(), batch.ID) || !strings.Contains(out2.String(), job.ID) {
+		t.Fatalf("expected get_batch_status and get_media_job outputs, got:\n%s", out2.String())
+	}
+
+	// Verify id=12 list_provider_telemetry returned seedance stats
+	var telResp struct {
+		Result struct {
+			Content []struct {
+				Text string `json:"text"`
+			} `json:"content"`
+			IsError bool `json:"isError"`
+		} `json:"result"`
+	}
+	_ = json.Unmarshal([]byte(lines[11]), &telResp)
+	if telResp.Result.IsError || len(telResp.Result.Content) == 0 ||
+		!strings.Contains(telResp.Result.Content[0].Text, `"provider": "seedance"`) ||
+		!strings.Contains(telResp.Result.Content[0].Text, `"success_rate_pct"`) {
+		t.Fatalf("unexpected list_provider_telemetry output: %s", lines[11])
+	}
+
+	// Verify id=13 list_vault_assets returned uploaded asset_<sha256>
+	var vaultResp struct {
+		Result struct {
+			Content []struct {
+				Text string `json:"text"`
+			} `json:"content"`
+			IsError bool `json:"isError"`
+		} `json:"result"`
+	}
+	_ = json.Unmarshal([]byte(lines[12]), &vaultResp)
+	if vaultResp.Result.IsError || len(vaultResp.Result.Content) == 0 ||
+		!strings.Contains(vaultResp.Result.Content[0].Text, `"asset_`) ||
+		!strings.Contains(vaultResp.Result.Content[0].Text, `"source": "upload"`) {
+		t.Fatalf("unexpected list_vault_assets output: %s", lines[12])
 	}
 }

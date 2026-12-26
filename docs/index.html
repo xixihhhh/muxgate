@@ -4,9 +4,9 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>muxgate — Open-Source Async Multimodal Media Gateway</title>
-<meta name="description" content="One local gateway for AI video, image & audio models (Seedance, Kling, Wan, MiniMax, Veo, Fal, Replicate, OpenAI, ComfyUI). Single 8MB Go binary with SHA-256 cache, auto-mirror vault, hard USD circuit breaker, VCR replay & built-in MCP." />
+<meta name="description" content="One local gateway for AI video, image & audio models (Seedance, Kling, Wan, MiniMax, Veo, Fal, Replicate, OpenAI, ComfyUI). Single 8.2MB Go binary with SHA-256 cache, shot-manifest.json batch engine, HMAC webhooks, multi-project quotas, Asset Vault, live SSE, OpenAPI 3.1, zero-dep TS/Python SDKs & 10-tool stdio MCP." />
 <meta property="og:title" content="muxgate — One Local Gateway for AI Video, Image & Audio" />
-<meta property="og:description" content="Stop double-billing retried video jobs and chasing expired vendor CDN URLs. Single 8MB Go binary with SHA-256 cache, auto-mirror vault, hard USD guard, VCR replay & 6-tool stdio MCP." />
+<meta property="og:description" content="Stop double-billing retried video jobs and chasing expired vendor CDN URLs. Single 8.2MB Go binary with SHA-256 cache, shot-manifest.json batch matrix, HMAC webhooks, multi-project quotas, live SSE & 10-tool stdio MCP." />
 <meta property="og:image" content="https://xixihhhh.github.io/muxgate/assets/social-preview.png" />
 <meta name="twitter:card" content="summary_large_image" />
 <style>
@@ -394,13 +394,13 @@
   <header class="hero">
     <div class="hero-grid">
       <div class="hero-main">
-        <div class="eyebrow"><span class="dot-sig"></span>Single 8MB Go Binary · MIT · Built-In MCP</div>
+        <div class="eyebrow"><span class="dot-sig"></span>Single 8.2MB Go Binary · MIT · 10-Tool Native MCP · OpenAPI 3.1</div>
         <h1>One local gateway for AI <span class="signal">video</span>, image &amp; audio.</h1>
-        <p class="hero-sub">Stop double-billing retried Seedance, Kling, Wan, Veo, and Fal jobs or losing assets to expired CDN links. SHA-256 cache, auto-mirror vault, hard USD breaker, and offline VCR replay in one zero-dependency binary.</p>
+        <p class="hero-sub">Stop double-billing retried Seedance, Kling, Wan, Veo, and Fal jobs or losing assets to expired CDN links. SHA-256 cache, <code>shot-manifest.json</code> batch matrix engine, HMAC-SHA256 webhooks, multi-project quotas, Asset Vault, and live SSE in one zero-dependency binary.</p>
         <div class="hero-actions">
           <a class="btn btn-solid" href="#quickstart">Start in 10 Seconds</a>
           <a class="btn" href="#calculator">Savings Calculator</a>
-          <a class="btn" href="https://github.com/xixihhhh/muxgate/releases/latest">Releases v0.1.1</a>
+          <a class="btn" href="https://github.com/xixihhhh/muxgate/releases/latest">Releases v0.2.0</a>
         </div>
         <div class="cmd-bar">
           <code><span class="prompt-sym">$</span>go install github.com/xixihhhh/muxgate/cmd/muxgate@latest &amp;&amp; muxgate serve --mode dry-run</code>
@@ -409,14 +409,14 @@
       </div>
 
       <aside class="hero-spec">
-        <div class="spec-hdr"><span>Hardware Spec</span><span>v0.1.1</span></div>
+        <div class="spec-hdr"><span>Hardware Spec</span><span>v0.2.0</span></div>
         <div class="spec-list">
-          <div class="spec-row"><span class="spec-k">Static Binary</span><span class="spec-v">7.8 MB (CGO=0)</span></div>
-          <div class="spec-row"><span class="spec-k">Docker Scratch</span><span class="spec-v">3.28 MB</span></div>
+          <div class="spec-row"><span class="spec-k">Static Binary</span><span class="spec-v">8.2 MB (CGO=0)</span></div>
+          <div class="spec-row"><span class="spec-k">Docker Scratch</span><span class="spec-v">&lt; 10 MB</span></div>
           <div class="spec-row"><span class="spec-k">Cache Hit</span><span class="spec-v em">&lt; 5 ms · $0.00</span></div>
-          <div class="spec-row"><span class="spec-k">Adapters</span><span class="spec-v">10 Built-In</span></div>
-          <div class="spec-row"><span class="spec-k">Native MCP</span><span class="spec-v">6 Guarded Tools</span></div>
-          <div class="spec-row"><span class="spec-k">Storage</span><span class="spec-v">WAL + Local / S3</span></div>
+          <div class="spec-row"><span class="spec-k">Batch Matrix</span><span class="spec-v">1–16 Workers</span></div>
+          <div class="spec-row"><span class="spec-k">Native MCP</span><span class="spec-v">10 Guarded Tools</span></div>
+          <div class="spec-row"><span class="spec-k">Client SDKs</span><span class="spec-v">Zero-Dep TS &amp; Py</span></div>
         </div>
       </aside>
     </div>
@@ -440,24 +440,24 @@
     </div>
     <div class="bento-4">
       <div class="bento-cell">
-        <div class="bento-idx">01 / SHA-256 Cache</div>
-        <h3>&lt;5ms Deduplication</h3>
-        <p>Hashes provider, model, prompt, seed, resolution, audio &amp; reference hashes. Retries return mirrored assets at $0.00 and credit <code>saved_usd</code>.</p>
+        <div class="bento-idx">01 / Batch Matrix</div>
+        <h3><code>shot-manifest.json</code> Engine</h3>
+        <p>Ingest v1.0 storyboards with 1–16 bounded workers, hard batch <code>max_cost_usd</code> breaker, in-batch dedup, and resolved <code>/assets/...</code> export.</p>
       </div>
       <div class="bento-cell">
         <div class="bento-idx">02 / Asset Vault</div>
-        <h3>Auto-Mirror Local &amp; S3</h3>
-        <p>Downloads expiring vendor URLs immediately into immutable local storage or S3 / R2 / MinIO via pure-Go SigV4 so timelines never 403.</p>
+        <h3><code>asset_&lt;sha256&gt;</code> &amp; S3 Mirror</h3>
+        <p>Upload reference assets (multipart/base64) keyed by SHA-256 for deterministic cross-provider cache keys, plus auto-mirror to local or S3 SigV4.</p>
       </div>
       <div class="bento-cell">
-        <div class="bento-idx">03 / Hard Breaker</div>
-        <h3>USD Cap &amp; Fallbacks</h3>
-        <p>Blocks runaway loops with HTTP 402 before any paid call using daily, monthly, per-job &amp; <code>max_cost_usd</code> limits plus ordered fallback chains.</p>
+        <div class="bento-idx">03 / Multi-Project</div>
+        <h3>Isolated Quotas &amp; Auth</h3>
+        <p>Scope requests via <code>X-MuxGate-Project</code> and optional Bearer keys with isolated daily/monthly USD caps, HTTP 402 breakers &amp; savings ledgers.</p>
       </div>
       <div class="bento-cell">
-        <div class="bento-idx">04 / Dev &amp; CI</div>
-        <h3>VCR &amp; Valid Dry-Run</h3>
-        <p>Record once to portable JSON cassettes for $0.00 offline CI replay, or test end-to-end with real playable dry-run MP4, PNG &amp; WAV files.</p>
+        <div class="bento-idx">04 / Live Signals</div>
+        <h3>SSE, Telemetry &amp; HMAC Hooks</h3>
+        <p>Stream <code>/v1/events</code> live, track per-provider P50/P95 latency &amp; fallback recoveries, and dispatch HMAC-SHA256 webhooks with 3x exponential retry.</p>
       </div>
     </div>
   </section>
@@ -541,9 +541,9 @@
     <div class="code-bar">
       <div class="tabs">
         <button class="ctab active" onclick="showTab('cli', this)">Quick Start</button>
-        <button class="ctab" onclick="showTab('docker', this)">Docker (3.3MB)</button>
-        <button class="ctab" onclick="showTab('mcp', this)">Claude / Codex MCP</button>
-        <button class="ctab" onclick="showTab('api', this)">Unified Async API</button>
+        <button class="ctab" onclick="showTab('batch', this)">Batch Manifest</button>
+        <button class="ctab" onclick="showTab('mcp', this)">10-Tool MCP</button>
+        <button class="ctab" onclick="showTab('sdk', this)">TS / Python SDK</button>
       </div>
       <button class="btn btn-sm" id="copy-btn" onclick="copySnippet()">Copy</button>
     </div>
@@ -575,8 +575,8 @@
   </section>
 
   <footer>
-    <span>MIT LICENSE · MUXGATE v0.1.1 · BUILT IN GO</span>
-    <span><a href="https://github.com/xixihhhh/muxgate">github.com/xixihhhh/muxgate</a> · <a href="https://github.com/xixihhhh">xixihhhh</a></span>
+    <span>MIT LICENSE · MUXGATE v0.2.0 · BUILT IN GO · OPENAPI 3.1</span>
+    <span><a href="https://github.com/xixihhhh/muxgate">github.com/xixihhhh/muxgate</a> · <a href="./openapi.yaml">openapi.yaml</a> · <a href="https://github.com/xixihhhh">xixihhhh</a></span>
   </footer>
 </div>
 
@@ -645,25 +645,24 @@ function recalc() {
 }
 
 const SNIPPETS = {
-  cli: `# Install & launch zero-key dry-run gateway + Broadcast Console (http://127.0.0.1:8787)
+  cli: `# Install & launch zero-key dry-run gateway + 4-Tab Broadcast Console (http://127.0.0.1:8787)
 go install github.com/xixihhhh/muxgate/cmd/muxgate@latest
 muxgate serve --mode dry-run
 
 # Pre-flight cross-provider price estimate
 muxgate estimate --model seedance-2.5 --duration 5 --resolution 1080p --audio --compare
 
-# Submit twice -> 1st mirrors MP4 to /assets/<id>, 2nd hits SHA-256 cache in <5ms ($0.00)
-muxgate submit --mode dry-run --model seedance-2.5 --prompt "Neon rain in Tokyo" --max-cost 1.5 --out shot.mp4`,
-  docker: `# 3.28 MB scratch container with persistent WAL + Asset Vault volume
-docker run -d --name muxgate \\
-  -p 8787:8787 \\
-  -v muxgate_data:/data \\
-  -e MUXGATE_MODE=live \\
-  -e MUXGATE_BUDGET_DAILY_USD=50 \\
-  -e ARK_API_KEY="$ARK_API_KEY" \\
-  -e KLING_ACCESS_KEY="$KLING_ACCESS_KEY" \\
-  -e KLING_SECRET_KEY="$KLING_SECRET_KEY" \\
-  ghcr.io/xixihhhh/muxgate:latest`,
+# Upload content-addressed reference asset (asset_<sha256>) & inspect OpenAPI 3.1
+curl -s -X POST http://127.0.0.1:8787/v1/assets/upload -F "file=@hero.png"
+curl -s http://127.0.0.1:8787/openapi.yaml | head -n 12`,
+  batch: `# Ingest a shot-manifest.json v1.0 directly with 4 bounded workers & hard $8.00 cap
+curl -s -X POST "http://127.0.0.1:8787/v1/media/batches/from-manifest?model=seedance-2.5&concurrency=4&max_cost_usd=8&wait=true" \\
+  -H "Content-Type: application/json" \\
+  -H "X-MuxGate-Project: studio-tokyo" \\
+  --data-binary @shot-manifest.json
+
+# Export resolved shot-manifest.json with every shot.source_uri pointing to /assets/...
+curl -s http://127.0.0.1:8787/v1/media/batches/<batch_id>/manifest > resolved-manifest.json`,
   mcp: `// Add to Claude Code, Cursor, or OpenAI Codex MCP config (zero Node/Python needed)
 {
   "mcpServers": {
@@ -674,22 +673,22 @@ docker run -d --name muxgate \\
   }
 }
 
-// 6 Guarded Tools:
+// 10 Guarded Tools:
 // estimate_media_cost · list_media_models · generate_media (requires max_cost_usd!)
-// get_media_job · get_budget_status · search_cached_assets`,
-  api: `curl -X POST http://127.0.0.1:8787/v1/media/jobs \\
-  -H "Content-Type: application/json" \\
-  -H "Idempotency-Key: shot-ep01-004" \\
-  -d '{
-    "model": "seedance-2.5",
-    "prompt": "Cinematic dolly shot of neon rain on wet Tokyo asphalt",
-    "duration_sec": 5,
-    "resolution": "1080p",
-    "audio": true,
-    "max_cost_usd": 1.25,
-    "fallback_models": ["kling-3.0", "wan-3.0", "comfyui/wan2.1"],
-    "webhook_url": "https://studio.example.com/hooks/muxgate"
-  }'`
+// get_media_job · get_budget_status · search_cached_assets
+// submit_media_batch (requires max_cost_usd!) · get_batch_status
+// list_provider_telemetry · list_vault_assets`,
+  sdk: `// Zero-dep TypeScript SDK (sdk/ts/muxgate.ts — standard Fetch + Web Crypto)
+import { MuxGateClient, verifyWebhookSignature } from "./sdk/ts/muxgate.ts";
+
+const mg = new MuxGateClient({ baseUrl: "http://127.0.0.1:8787", projectId: "studio-tokyo" });
+const ref = await mg.uploadAssetBytes(pngBytes, { filename: "hero.png", contentType: "image/png" });
+const batch = await mg.submitManifestBatch({ manifest, model: "seedance-2.5", concurrency: 4, max_cost_usd: 8, wait: true });
+
+// Zero-dep Python 3.9+ SDK (sdk/python/muxgate.py — pure stdlib)
+# from sdk.python.muxgate import MuxGateClient, verify_webhook_signature
+# mg = MuxGateClient("http://127.0.0.1:8787", project_id="studio-tokyo")
+# stats = mg.get_provider_stats()`
 };
 let activeKey = 'cli';
 function showTab(k, btn) {

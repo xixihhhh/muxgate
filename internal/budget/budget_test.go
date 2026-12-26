@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/xixihhhh/muxgate/internal/config"
+	"github.com/xixihhhh/muxgate/internal/media"
 	"github.com/xixihhhh/muxgate/internal/store"
 )
 
@@ -43,5 +44,52 @@ func TestBudgetGuardReserveCommitRelease(t *testing.T) {
 	}
 	if status := g.Status(); status.DailySpentUSD != 1.0 || status.DailyRemainingUSD != 1.0 {
 		t.Fatalf("unexpected status: %+v", status)
+	}
+}
+
+func TestPerProjectBudgetIsolation(t *testing.T) {
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = st.SaveProject(&media.Project{ID: "alpha", Name: "Alpha Studio", DailyLimitUSD: 1.0, MonthlyLimitUSD: 5.0, PerJobLimitUSD: 1.0})
+	_ = st.SaveProject(&media.Project{ID: "beta", Name: "Beta Ads", DailyLimitUSD: 3.0, MonthlyLimitUSD: 10.0, PerJobLimitUSD: 2.0})
+
+	g := NewGuard(config.BudgetConfig{DailyUSD: 50.0, MonthlyUSD: 500.0, PerJobUSD: 10.0}, st)
+
+	// Exhaust alpha's $1.00 daily cap
+	rA, err := g.ReserveForProject("ja1", "alpha", 0.9, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := g.Commit(rA, store.SpendEntry{ProjectID: "alpha", JobID: "ja1", Provider: "seedance", Model: "seedance-2.5", CostUSD: 0.9}); err != nil {
+		t.Fatal(err)
+	}
+	_, err = g.ReserveForProject("ja2", "alpha", 0.2, nil)
+	var be *ExceededError
+	if !errors.As(err, &be) || be.LimitType != "daily" || be.ProjectID != "alpha" {
+		t.Fatalf("expected alpha daily breach, got %v", err)
+	}
+
+	// Beta MUST remain completely isolated and succeed!
+	rB, err := g.ReserveForProject("jb1", "beta", 1.5, nil)
+	if err != nil {
+		t.Fatalf("beta should be isolated from alpha: %v", err)
+	}
+	if err := g.Commit(rB, store.SpendEntry{ProjectID: "beta", JobID: "jb1", Provider: "kling", Model: "kling-3.0", CostUSD: 1.5, SavedUSD: 0.5}); err != nil {
+		t.Fatal(err)
+	}
+
+	stAlpha := g.StatusForProject("alpha")
+	stBeta := g.StatusForProject("beta")
+	stGlobal := g.Status()
+	if stAlpha.DailySpentUSD != 0.9 || stAlpha.BudgetRejections != 1 {
+		t.Fatalf("unexpected alpha status: %+v", stAlpha)
+	}
+	if stBeta.DailySpentUSD != 1.5 || stBeta.SavedUSD != 0.5 || stBeta.DailyRemainingUSD != 1.5 {
+		t.Fatalf("unexpected beta status: %+v", stBeta)
+	}
+	if stGlobal.DailySpentUSD != 2.4 || stGlobal.SavedUSD != 0.5 {
+		t.Fatalf("unexpected global status: %+v", stGlobal)
 	}
 }

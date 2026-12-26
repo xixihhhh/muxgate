@@ -42,6 +42,44 @@ func TestComputeCacheKeyDeterministic(t *testing.T) {
 	}
 }
 
+func TestComputeCacheKeyUploadedAssetDeterministic(t *testing.T) {
+	sha := HashBytes([]byte("product-hero-image-bytes"))
+	assetID := "asset_" + sha
+
+	r1 := JobRequest{
+		Model:         "seedance-2.5",
+		Modality:      ModalityVideo,
+		Prompt:        "product spin",
+		InputImageURL: assetID,
+	}
+	r2 := JobRequest{
+		Model:         "seedance-2.5",
+		Modality:      ModalityVideo,
+		Prompt:        "product spin",
+		InputImageURL: "/assets/" + assetID,
+	}
+	r3 := JobRequest{
+		Model:         "seedance-2.5",
+		Modality:      ModalityVideo,
+		Prompt:        "product spin",
+		ReferenceURLs: []string{"http://127.0.0.1:8787/assets/" + assetID + ".png?v=1"},
+	}
+	r4 := JobRequest{
+		Model:             "seedance-2.5",
+		Modality:          ModalityVideo,
+		Prompt:            "product spin",
+		ReferenceAssetIDs: []string{assetID},
+	}
+
+	k1 := ComputeCacheKey("seedance", r1)
+	k2 := ComputeCacheKey("seedance", r2)
+	k3 := ComputeCacheKey("seedance", r3)
+	k4 := ComputeCacheKey("seedance", r4)
+	if k1 != k2 || k2 != k3 || k3 != k4 {
+		t.Fatalf("expected identical cache keys across asset reference forms: %s %s %s %s", k1, k2, k3, k4)
+	}
+}
+
 func TestGenerateSyntheticMediaValidFormats(t *testing.T) {
 	// PNG
 	pngData, ct, ext := GenerateSyntheticMedia(ModalityImage, "abc123", "gpt-image-1", "cyberpunk street")

@@ -22,8 +22,17 @@ type Config struct {
 	Cache     CacheConfig              `yaml:"cache" json:"cache"`
 	VCR       VCRConfig                `yaml:"vcr" json:"vcr"`
 	Storage   StorageConfig            `yaml:"storage" json:"storage"`
+	Webhook   WebhookConfig            `yaml:"webhook" json:"webhook"`
 	Routes    RoutesConfig             `yaml:"routes" json:"routes"`
 	Providers map[string]ProviderEntry `yaml:"providers" json:"providers"`
+}
+
+type WebhookConfig struct {
+	URL           string `yaml:"url" json:"url"`
+	Secret        string `yaml:"secret" json:"-"`
+	MaxAttempts   int    `yaml:"max_attempts" json:"max_attempts"`
+	BaseBackoffMS int    `yaml:"base_backoff_ms" json:"base_backoff_ms"`
+	TimeoutSec    int    `yaml:"timeout_sec" json:"timeout_sec"`
 }
 
 type ServerConfig struct {
@@ -116,6 +125,11 @@ func Default() *Config {
 		VCR: VCRConfig{
 			Record: true,
 		},
+		Webhook: WebhookConfig{
+			MaxAttempts:   3,
+			BaseBackoffMS: 500,
+			TimeoutSec:    10,
+		},
 		Routes: RoutesConfig{
 			Video: FallbackRoute{
 				DefaultModel:   "seedance-2.5",
@@ -202,6 +216,12 @@ func (c *Config) applyEnv() {
 	if v := os.Getenv("MUXGATE_VCR_RECORD"); v != "" {
 		c.VCR.Record = strings.EqualFold(v, "true") || v == "1"
 	}
+	if v := os.Getenv("MUXGATE_WEBHOOK_URL"); v != "" {
+		c.Webhook.URL = v
+	}
+	if v := os.Getenv("MUXGATE_WEBHOOK_SECRET"); v != "" {
+		c.Webhook.Secret = v
+	}
 
 	// Provider API keys and optional custom base URLs
 	c.envProvider("seedance", "ARK_API_KEY", "", "ARK_BASE_URL")
@@ -280,6 +300,15 @@ func (c *Config) finalize() {
 	}
 	if c.Storage.S3.Region == "" {
 		c.Storage.S3.Region = "auto"
+	}
+	if c.Webhook.MaxAttempts <= 0 {
+		c.Webhook.MaxAttempts = 3
+	}
+	if c.Webhook.BaseBackoffMS <= 0 {
+		c.Webhook.BaseBackoffMS = 500
+	}
+	if c.Webhook.TimeoutSec <= 0 {
+		c.Webhook.TimeoutSec = 10
 	}
 }
 

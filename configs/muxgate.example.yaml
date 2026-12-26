@@ -43,6 +43,14 @@ storage:
     secret_key: ""
     public_base_url: "https://media.example.com"
 
+# Optional global async webhook dispatcher (overridable per project, batch, or job)
+webhook:
+  url: ""                 # e.g. https://studio.example.com/hooks/muxgate (or MUXGATE_WEBHOOK_URL)
+  secret: ""              # HMAC-SHA256 signing secret -> X-MuxGate-Signature-256 (or MUXGATE_WEBHOOK_SECRET)
+  max_attempts: 3         # Exponential retry count
+  base_backoff_ms: 500
+  timeout_sec: 10
+
 routes:
   video:
     default_model: "seedance-2.5"

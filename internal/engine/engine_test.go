@@ -49,7 +49,9 @@ func newTestEngine(t *testing.T, mode media.Mode, mutateCfg func(*config.Config)
 		t.Fatal(err)
 	}
 	reg := provider.NewRegistry(cfg, nil)
-	return New(cfg, cat, st, v, rec, reg)
+	eng := New(cfg, cat, st, v, rec, reg)
+	t.Cleanup(func() { eng.Webhooks().Wait() })
+	return eng
 }
 
 func TestDryRunCacheHitAndSavedUSD(t *testing.T) {
