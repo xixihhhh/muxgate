@@ -1,5 +1,5 @@
 # Multi-stage static Go build -> <15MB scratch image with root CA bundle
-FROM golang:1.24-alpine AS builder
+FROM golang:1.27-alpine AS builder
 WORKDIR /src
 
 RUN apk add --no-cache ca-certificates git
