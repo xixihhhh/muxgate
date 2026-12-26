@@ -47,8 +47,9 @@ Text LLM gateways (`LiteLLM`, `New-API`) were built for synchronous token stream
 **MuxGate v0.2.0 solves all of this in a single ~8.2 MB static Go binary (`CGO_ENABLED=0`, `<20MB` scratch Docker image, zero external DB, zero Node/Python runtime).**
 
 <p align="center">
-  <img src="./docs/assets/dashboard.png" alt="MuxGate v0.2.0 4-Tab Broadcast Media Routing Console" width="100%" />
+  <img src="./docs/assets/demo.gif" alt="MuxGate v0.2.0 4-Tab Broadcast Media Routing Console live walkthrough — Jobs & Live SSE cache hit savings, live shot-manifest.json Batch run, Asset Vault & Telemetry/Webhooks" width="100%" />
 </p>
+<p align="center"><sub>Live interactive walkthrough of <code>muxgate serve --mode dry-run</code> across all 4 tabs: Jobs &amp; Live SSE (<code>$saved</code> cache hits) → Batch &amp; Manifest live run → Asset Vault → Telemetry &amp; HMAC Webhooks. (<a href="./docs/assets/dashboard.png">Static high-res capture</a>)</sub></p>
 
 ---
 
@@ -109,16 +110,25 @@ flowchart LR
 
 ## 10-Second Quick Start
 
-### 1. Run in Zero-Key `dry-run` Mode
+### 1. Install & Run in Zero-Key `dry-run` Mode
 
-Download a prebuilt binary from [**GitHub Releases**](https://github.com/xixihhhh/muxgate/releases/latest), install with Go, or run via Docker:
+Install via **Homebrew**, **Scoop**, **Go**, **Docker**, or download a prebuilt binary from [**GitHub Releases**](https://github.com/xixihhhh/muxgate/releases/latest):
 
 ```bash
-# Option A: Go install (Go 1.24+)
+# Option A: Homebrew (macOS / Linux)
+brew install xixihhhh/tap/muxgate
+muxgate serve --mode dry-run
+
+# Option B: Scoop (Windows)
+scoop bucket add xixihhhh https://github.com/xixihhhh/scoop-bucket
+scoop install xixihhhh/muxgate
+muxgate serve --mode dry-run
+
+# Option C: Go install (Go 1.24+)
 go install github.com/xixihhhh/muxgate/cmd/muxgate@latest
 muxgate serve --mode dry-run
 
-# Option B: Docker (<10MB scratch image)
+# Option D: Docker (<10MB scratch image)
 docker run --rm -p 8787:8787 -e MUXGATE_MODE=dry-run ghcr.io/xixihhhh/muxgate:latest
 ```
 

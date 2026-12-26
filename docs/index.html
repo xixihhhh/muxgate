@@ -8,7 +8,10 @@
 <meta property="og:title" content="muxgate — One Local Gateway for AI Video, Image & Audio" />
 <meta property="og:description" content="Stop double-billing retried video jobs and chasing expired vendor CDN URLs. Single 8.2MB Go binary with SHA-256 cache, shot-manifest.json batch matrix, HMAC webhooks, multi-project quotas, live SSE & 10-tool stdio MCP." />
 <meta property="og:image" content="https://xixihhhh.github.io/muxgate/assets/social-preview.png" />
+<meta property="og:url" content="https://xixihhhh.github.io/muxgate/" />
 <meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:image" content="https://xixihhhh.github.io/muxgate/assets/social-preview.png" />
+<link rel="canonical" href="https://xixihhhh.github.io/muxgate/" />
 <style>
   :root, [data-theme="dark"] {
     --bg: #09090B;
@@ -403,7 +406,7 @@
           <a class="btn" href="https://github.com/xixihhhh/muxgate/releases/latest">Releases v0.2.0</a>
         </div>
         <div class="cmd-bar">
-          <code><span class="prompt-sym">$</span>go install github.com/xixihhhh/muxgate/cmd/muxgate@latest &amp;&amp; muxgate serve --mode dry-run</code>
+          <code><span class="prompt-sym">$</span>brew install xixihhhh/tap/muxgate &amp;&amp; muxgate serve --mode dry-run</code>
           <button class="btn btn-sm" style="height:24px;padding:0 9px;font-size:11px" onclick="copyInstall(this)">Copy</button>
         </div>
       </div>
@@ -425,7 +428,7 @@
       <div class="frame-shell">
         <span class="tick tick-tl">+</span><span class="tick tick-tr">+</span>
         <span class="tick tick-bl">+</span><span class="tick tick-br">+</span>
-        <img src="./assets/dashboard.png" alt="MuxGate embedded broadcast media routing console" />
+        <img src="./assets/demo.gif" alt="MuxGate embedded 4-tab broadcast media routing console interactive walkthrough" />
       </div>
     </div>
   </header>
@@ -645,7 +648,13 @@ function recalc() {
 }
 
 const SNIPPETS = {
-  cli: `# Install & launch zero-key dry-run gateway + 4-Tab Broadcast Console (http://127.0.0.1:8787)
+  cli: `# Homebrew (macOS / Linux)
+brew install xixihhhh/tap/muxgate
+
+# Scoop (Windows)
+scoop bucket add xixihhhh https://github.com/xixihhhh/scoop-bucket && scoop install xixihhhh/muxgate
+
+# Or Go install (Go 1.24+) & launch zero-key dry-run 4-Tab Broadcast Console (http://127.0.0.1:8787)
 go install github.com/xixihhhh/muxgate/cmd/muxgate@latest
 muxgate serve --mode dry-run
 
@@ -704,7 +713,7 @@ function copySnippet() {
   setTimeout(() => { btn.textContent = 'Copy'; }, 1400);
 }
 function copyInstall(btn) {
-  navigator.clipboard?.writeText('go install github.com/xixihhhh/muxgate/cmd/muxgate@latest && muxgate serve --mode dry-run');
+  navigator.clipboard?.writeText('brew install xixihhhh/tap/muxgate && muxgate serve --mode dry-run');
   btn.textContent = 'Copied';
   setTimeout(() => { btn.textContent = 'Copy'; }, 1400);
 }

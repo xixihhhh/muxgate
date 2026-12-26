@@ -1,0 +1,48 @@
+# MuxGate
+
+> Open-source single-binary (~8.2 MB Go) Async Multimodal Media Gateway for AI Video, Image & Audio models (Seedance, Kling, Wan, MiniMax, Veo, Fal, Replicate, OpenAI, ComfyUI, Mock). Includes SHA-256 content-addressed cache, `shot-manifest.json` v1.0 batch matrix engine, Auto-Mirror Asset Vault, HMAC-SHA256 webhooks, multi-project USD quotas, live SSE, OpenAPI 3.1, zero-dep TS/Python SDKs, and 10-tool native stdio MCP server.
+
+- Website: https://xixihhhh.github.io/muxgate/
+- Repository: https://github.com/xixihhhh/muxgate
+- OpenAPI 3.1 Spec: https://xixihhhh.github.io/muxgate/openapi.yaml
+- Releases: https://github.com/xixihhhh/muxgate/releases/latest
+- License: MIT
+
+## Install & Quick Start
+
+```bash
+# Homebrew (macOS / Linux)
+brew install xixihhhh/tap/muxgate
+
+# Scoop (Windows)
+scoop bucket add xixihhhh https://github.com/xixihhhh/scoop-bucket
+scoop install xixihhhh/muxgate
+
+# Go install (Go 1.24+)
+go install github.com/xixihhhh/muxgate/cmd/muxgate@latest
+
+# Docker (<10MB scratch image)
+docker run --rm -p 8787:8787 -e MUXGATE_MODE=dry-run ghcr.io/xixihhhh/muxgate:latest
+
+# Launch local zero-key dry-run gateway + embedded 4-Tab Broadcast Console (http://127.0.0.1:8787)
+muxgate serve --mode dry-run
+```
+
+## Core Capabilities (v0.2.0)
+
+- **SHA-256 Content-Addressed Deduplication Cache**: Instant `<5ms` `$0.00` cache hits on retried video/image/audio prompts with cumulative `saved_usd` ledger.
+- **Batch & `shot-manifest.json` v1.0 Matrix Engine**: `POST /v1/media/batches/from-manifest` with `1..16` bounded workers, hard batch `max_cost_usd` breaker, in-batch singleflight dedup, fallback routing, and resolved manifest export (`/assets/...`).
+- **Auto-Mirror Asset Vault & Reference Uploads**: Mirrors expiring vendor CDN URLs locally or to S3/R2 (pure-Go SigV4) and deduplicates uploads by SHA-256 (`asset_<sha256>`).
+- **Multi-Project Tenants, Bearer Auth & Hard USD Circuit Breaker**: `X-MuxGate-Project` daily/monthly/per-job caps (HTTP 402 on overrun).
+- **HMAC-SHA256 Webhooks & Real-Time SSE**: Signed `X-MuxGate-Signature-256` delivery with 3x exponential retry, `GET /v1/webhooks/deliveries`, `GET /v1/events`, and `GET /v1/providers/stats` (P50/P95 latency).
+- **10 Budget-Guarded Native Stdio MCP Tools (`muxgate mcp`)**: `estimate_media_cost`, `list_media_models`, `generate_media`, `get_media_job`, `get_budget_status`, `search_cached_assets`, `submit_media_batch`, `get_batch_status`, `list_provider_telemetry`, `list_vault_assets`.
+- **Zero-Dep SDKs**: `sdk/ts/muxgate.ts` and `sdk/python/muxgate.py`.
+
+## Key Links
+
+- [Website & Cost Calculator](https://xixihhhh.github.io/muxgate/)
+- [Live Animated Demo GIF](https://xixihhhh.github.io/muxgate/assets/demo.gif)
+- [OpenAPI 3.1 Specification](https://xixihhhh.github.io/muxgate/openapi.yaml)
+- [README (English)](https://github.com/xixihhhh/muxgate/blob/main/README.md)
+- [README (简体中文)](https://github.com/xixihhhh/muxgate/blob/main/README.zh-CN.md)
+- [Agent Skill Definition](https://github.com/xixihhhh/muxgate/blob/main/skills/muxgate/SKILL.md)

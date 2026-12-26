@@ -47,8 +47,9 @@
 **MuxGate v0.2.0 用一个 ~8.2 MB 的纯 Go 静态二进制（`CGO_ENABLED=0`，`<20MB` scratch Docker 镜像，零外部数据库，零 Node/Python 依赖）彻底解决以上全部问题。**
 
 <p align="center">
-  <img src="./docs/assets/dashboard.png" alt="MuxGate v0.2.0 四标签广电级控制台" width="100%" />
+  <img src="./docs/assets/demo.gif" alt="MuxGate v0.2.0 四标签广电级控制台真实交互录屏：Jobs & Live SSE 缓存省钱、Batch & Manifest 批量渲染、Asset Vault 与 Telemetry/Webhooks" width="100%" />
 </p>
+<p align="center"><sub><code>muxgate serve --mode dry-run</code> 四标签实时交互录屏：Jobs &amp; Live SSE（<code>$saved</code> 缓存命中）→ Batch &amp; Manifest 实时执行 <code>shot-manifest.json</code> → Asset Vault 资产库 → Telemetry &amp; HMAC Webhooks。（<a href="./docs/assets/dashboard.png">静态高清截图</a>）</sub></p>
 
 ---
 
@@ -67,11 +68,20 @@
 ## 10 秒极速上手
 
 ```bash
-# 方式一：Go 安装（Go 1.24+）
+# 方式一：Homebrew（macOS / Linux）
+brew install xixihhhh/tap/muxgate
+muxgate serve --mode dry-run
+
+# 方式二：Scoop（Windows）
+scoop bucket add xixihhhh https://github.com/xixihhhh/scoop-bucket
+scoop install xixihhhh/muxgate
+muxgate serve --mode dry-run
+
+# 方式三：Go 安装（Go 1.24+）
 go install github.com/xixihhhh/muxgate/cmd/muxgate@latest
 muxgate serve --mode dry-run
 
-# 方式二：Docker（<10MB scratch 镜像）
+# 方式四：Docker（<10MB scratch 镜像）
 docker run --rm -p 8787:8787 -e MUXGATE_MODE=dry-run ghcr.io/xixihhhh/muxgate:latest
 ```
 
