@@ -1,0 +1,41 @@
+{
+  "name": "muxgate",
+  "owner": {
+    "name": "xixihhhh",
+    "url": "https://github.com/xixihhhh"
+  },
+  "plugins": [
+    {
+      "name": "muxgate",
+      "source": "./skills",
+      "description": "Open-source single-binary async multimodal media gateway for Seedance, Kling, Wan, MiniMax, Veo, Fal, Replicate, OpenAI & ComfyUI — with SHA-256 deduplication cache, auto-mirror asset vault, hard USD budget circuit breaker, VCR offline replay, embedded dashboard, and native 6-tool stdio MCP server.",
+      "version": "0.1.0",
+      "author": { "name": "xixihhhh" },
+      "homepage": "https://github.com/xixihhhh/muxgate",
+      "license": "MIT",
+      "category": "media",
+      "tags": [
+        "ai-video",
+        "api-gateway",
+        "multimodal",
+        "seedance",
+        "kling",
+        "wan",
+        "veo",
+        "comfyui",
+        "caching",
+        "vcr",
+        "mcp",
+        "golang"
+      ],
+      "strict": false,
+      "skills": ["./muxgate"],
+      "mcpServers": {
+        "muxgate": {
+          "command": "muxgate",
+          "args": ["mcp", "--mode", "dry-run"]
+        }
+      }
+    }
+  ]
+}

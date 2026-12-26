@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: GitHub Discussions (Questions & Showcases)
+    url: https://github.com/xixihhhh/muxgate/discussions
+    about: Ask deployment questions, share provider configs, or show off your AI video pipelines.
+  - name: Security Advisories
+    url: https://github.com/xixihhhh/muxgate/security/advisories/new
+    about: Privately report security vulnerabilities.

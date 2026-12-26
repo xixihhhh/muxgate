@@ -1,0 +1,86 @@
+# MuxGate Declarative Provider & Model Pricing Registry
+# Override any rate or add a new model by passing this file to `pricing.file` in muxgate.yaml
+# or setting MUXGATE_PRICING_FILE=./configs/providers.yaml.
+# Community PRs adding new models can follow the 15-line entry format below!
+
+version: "2026-04"
+currency: "USD"
+note: "Conservative reference USD pricing catalog; customize per your contract rates."
+
+models:
+  - id: seedance-2.5
+    provider: seedance
+    upstream_model: doubao-seedance-2-5-260401
+    display_name: "Seedance 2.5 (Volcengine Ark)"
+    modality: video
+    unit: second
+    unit_price_usd: 0.08
+    default_duration_sec: 5
+    max_duration_sec: 12
+    supports_audio: true
+    audio_multiplier: 1.45
+    resolution_multipliers:
+      480p: 0.70
+      720p: 1.00
+      1080p: 1.50
+      2k: 2.00
+    aliases: ["seedance", "doubao-seedance-2.5", "seedance/2.5"]
+
+  - id: kling-3.0
+    provider: kling
+    upstream_model: kling-v3
+    display_name: "Kling 3.0 Pro"
+    modality: video
+    unit: second
+    unit_price_usd: 0.11
+    default_duration_sec: 5
+    max_duration_sec: 10
+    supports_audio: true
+    audio_multiplier: 1.35
+    resolution_multipliers:
+      720p: 1.00
+      1080p: 1.40
+    aliases: ["kling", "kling-v3", "kling/3.0"]
+
+  - id: wan-3.0
+    provider: wan
+    upstream_model: wanx3.0-t2v-plus
+    display_name: "Wan 3.0 Plus (DashScope)"
+    modality: video
+    unit: second
+    unit_price_usd: 0.055
+    default_duration_sec: 5
+    max_duration_sec: 10
+    supports_audio: true
+    audio_multiplier: 1.25
+    resolution_multipliers:
+      480p: 0.65
+      720p: 1.00
+      1080p: 1.45
+    aliases: ["wan", "wanx3.0", "wan/3.0"]
+
+  - id: veo-3.1
+    provider: veo
+    upstream_model: veo-3.1-generate-preview
+    display_name: "Google Veo 3.1"
+    modality: video
+    unit: second
+    unit_price_usd: 0.25
+    default_duration_sec: 8
+    max_duration_sec: 8
+    supports_audio: true
+    audio_multiplier: 1.50
+    resolution_multipliers:
+      720p: 1.00
+      1080p: 1.35
+    aliases: ["veo", "veo-3", "gemini/veo-3.1"]
+
+  - id: comfyui/wan2.1
+    provider: comfyui
+    upstream_model: wan2.1_local_workflow
+    display_name: "ComfyUI Local Wan 2.1"
+    modality: video
+    unit: job
+    unit_price_usd: 0.0
+    local: true
+    aliases: ["comfyui", "local-video"]

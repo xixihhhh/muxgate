@@ -1,0 +1,36 @@
+name: Bug Report
+description: Report a bug in MuxGate gateway, adapters, cache, vault, budget guard, or MCP server
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: MuxGate Version & OS
+      placeholder: "muxgate 0.1.0, darwin/arm64 (or Docker)"
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Operating Mode
+      options:
+        - live
+        - vcr
+        - dry-run
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and expected behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Reproduction Steps / curl or CLI command
+      render: shell
+    validations:
+      required: true

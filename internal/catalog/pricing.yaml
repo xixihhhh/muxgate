@@ -1,0 +1,312 @@
+# MuxGate Declarative Multimodal Model & Pricing Catalog
+# Community PRs can add new models in ~15 lines!
+# Prices are conservative reference USD estimates (configurable via your own pricing.yaml override).
+version: "2026-04"
+currency: "USD"
+note: "Reference API pricing estimates in USD; override any rate in muxgate.yaml or custom pricing.yaml."
+
+models:
+  # ==================== VIDEO MODELS ====================
+  - id: seedance-2.5
+    provider: seedance
+    upstream_model: doubao-seedance-2-5-260401
+    display_name: "Seedance 2.5 (Volcengine Ark)"
+    modality: video
+    unit: second
+    unit_price_usd: 0.08
+    default_duration_sec: 5
+    max_duration_sec: 12
+    supports_audio: true
+    audio_multiplier: 1.45
+    resolution_multipliers:
+      480p: 0.70
+      720p: 1.00
+      1080p: 1.50
+      2k: 2.00
+    aliases: ["seedance", "doubao-seedance-2.5", "seedance/2.5"]
+    tags: ["video", "audio-native", "cinematic"]
+
+  - id: seedance-2.0
+    provider: seedance
+    upstream_model: doubao-seedance-2-0-251215
+    display_name: "Seedance 2.0 (Volcengine Ark)"
+    modality: video
+    unit: second
+    unit_price_usd: 0.06
+    default_duration_sec: 5
+    max_duration_sec: 10
+    supports_audio: true
+    audio_multiplier: 1.40
+    resolution_multipliers:
+      480p: 0.70
+      720p: 1.00
+      1080p: 1.40
+    aliases: ["doubao-seedance-2.0", "seedance/2.0"]
+    tags: ["video", "audio-native"]
+
+  - id: kling-3.0
+    provider: kling
+    upstream_model: kling-v3
+    display_name: "Kling 3.0 Pro"
+    modality: video
+    unit: second
+    unit_price_usd: 0.11
+    default_duration_sec: 5
+    max_duration_sec: 10
+    supports_audio: true
+    audio_multiplier: 1.35
+    resolution_multipliers:
+      720p: 1.00
+      1080p: 1.40
+    aliases: ["kling", "kling-v3", "kling/3.0"]
+    tags: ["video", "motion-control", "commercial"]
+
+  - id: kling-2.6
+    provider: kling
+    upstream_model: kling-v2-6
+    display_name: "Kling 2.6"
+    modality: video
+    unit: second
+    unit_price_usd: 0.075
+    default_duration_sec: 5
+    max_duration_sec: 10
+    supports_audio: true
+    audio_multiplier: 1.30
+    resolution_multipliers:
+      720p: 1.00
+      1080p: 1.35
+    aliases: ["kling-v2.6", "kling/2.6"]
+    tags: ["video"]
+
+  - id: wan-3.0
+    provider: wan
+    upstream_model: wanx3.0-t2v-plus
+    display_name: "Wan 3.0 Plus (DashScope)"
+    modality: video
+    unit: second
+    unit_price_usd: 0.055
+    default_duration_sec: 5
+    max_duration_sec: 10
+    supports_audio: true
+    audio_multiplier: 1.25
+    resolution_multipliers:
+      480p: 0.65
+      720p: 1.00
+      1080p: 1.45
+    aliases: ["wan", "wanx3.0", "wan/3.0"]
+    tags: ["video", "cost-effective"]
+
+  - id: wan-2.6
+    provider: wan
+    upstream_model: wan2.6-t2v-turbo
+    display_name: "Wan 2.6 Turbo (DashScope)"
+    modality: video
+    unit: second
+    unit_price_usd: 0.035
+    default_duration_sec: 5
+    max_duration_sec: 10
+    supports_audio: false
+    audio_multiplier: 1.0
+    resolution_multipliers:
+      480p: 0.70
+      720p: 1.00
+      1080p: 1.35
+    aliases: ["wan2.6", "wan/2.6"]
+    tags: ["video", "fast"]
+
+  - id: minimax-hailuo-2
+    provider: minimax
+    upstream_model: MiniMax-Hailuo-02
+    display_name: "MiniMax Hailuo 02"
+    modality: video
+    unit: second
+    unit_price_usd: 0.065
+    default_duration_sec: 6
+    max_duration_sec: 10
+    supports_audio: false
+    audio_multiplier: 1.0
+    resolution_multipliers:
+      720p: 1.00
+      1080p: 1.50
+    aliases: ["hailuo", "minimax-video", "hailuo-02"]
+    tags: ["video", "character"]
+
+  - id: veo-3.1
+    provider: veo
+    upstream_model: veo-3.1-generate-preview
+    display_name: "Google Veo 3.1"
+    modality: video
+    unit: second
+    unit_price_usd: 0.25
+    default_duration_sec: 8
+    max_duration_sec: 8
+    supports_audio: true
+    audio_multiplier: 1.50
+    resolution_multipliers:
+      720p: 1.00
+      1080p: 1.35
+    aliases: ["veo", "veo-3", "gemini/veo-3.1"]
+    tags: ["video", "audio-native", "flagship"]
+
+  - id: fal-kling-v3
+    provider: fal
+    upstream_model: fal-ai/kling-video/v3/pro/text-to-video
+    display_name: "Fal.ai Kling v3 Pro"
+    modality: video
+    unit: second
+    unit_price_usd: 0.12
+    default_duration_sec: 5
+    max_duration_sec: 10
+    supports_audio: true
+    audio_multiplier: 1.35
+    resolution_multipliers:
+      720p: 1.00
+      1080p: 1.40
+    aliases: ["fal/kling"]
+    tags: ["video", "aggregator"]
+
+  - id: replicate-wan-2.5
+    provider: replicate
+    upstream_model: wan-video/wan-2.5-t2v
+    display_name: "Replicate Wan 2.5"
+    modality: video
+    unit: second
+    unit_price_usd: 0.07
+    default_duration_sec: 5
+    max_duration_sec: 10
+    supports_audio: false
+    audio_multiplier: 1.0
+    resolution_multipliers:
+      480p: 0.75
+      720p: 1.00
+      1080p: 1.40
+    aliases: ["replicate/wan"]
+    tags: ["video", "aggregator"]
+
+  - id: comfyui/wan2.1
+    provider: comfyui
+    upstream_model: wan2.1_local_workflow
+    display_name: "ComfyUI Local Wan 2.1"
+    modality: video
+    unit: job
+    unit_price_usd: 0.0
+    default_duration_sec: 5
+    max_duration_sec: 16
+    supports_audio: false
+    audio_multiplier: 1.0
+    local: true
+    aliases: ["comfyui", "local-video"]
+    tags: ["video", "local", "free"]
+
+  - id: mock-video
+    provider: mock
+    upstream_model: mock-video-v1
+    display_name: "Mock Video (Built-in Demo)"
+    modality: video
+    unit: second
+    unit_price_usd: 0.05
+    default_duration_sec: 5
+    max_duration_sec: 30
+    supports_audio: true
+    audio_multiplier: 1.25
+    resolution_multipliers:
+      720p: 1.00
+      1080p: 1.50
+    local: true
+    aliases: ["mock"]
+    tags: ["video", "demo", "testing"]
+
+  # ==================== IMAGE MODELS ====================
+  - id: gpt-image-1
+    provider: openai
+    upstream_model: gpt-image-1
+    display_name: "OpenAI GPT Image 1"
+    modality: image
+    unit: image
+    unit_price_usd: 0.042
+    resolution_multipliers:
+      512x512: 0.65
+      1024x1024: 1.00
+      1536x1024: 1.45
+      1024x1536: 1.45
+      1080p: 1.45
+    aliases: ["openai/gpt-image-1", "dall-e-3"]
+    tags: ["image", "flagship"]
+
+  - id: fal-flux-pro
+    provider: fal
+    upstream_model: fal-ai/flux-pro/v1.1-ultra
+    display_name: "Fal.ai FLUX 1.1 Pro Ultra"
+    modality: image
+    unit: image
+    unit_price_usd: 0.06
+    resolution_multipliers:
+      1024x1024: 1.00
+      2k: 1.25
+    aliases: ["flux-pro", "fal/flux"]
+    tags: ["image", "photorealistic"]
+
+  - id: wan-image-2.5
+    provider: wan
+    upstream_model: wanx2.5-t2i-plus
+    display_name: "Wan Image 2.5 (DashScope)"
+    modality: image
+    unit: image
+    unit_price_usd: 0.025
+    resolution_multipliers:
+      1024x1024: 1.00
+      1080p: 1.20
+    aliases: ["wan-image"]
+    tags: ["image", "cost-effective"]
+
+  - id: comfyui/flux-dev
+    provider: comfyui
+    upstream_model: flux_dev_local_workflow
+    display_name: "ComfyUI Local FLUX Dev"
+    modality: image
+    unit: image
+    unit_price_usd: 0.0
+    local: true
+    aliases: ["local-image"]
+    tags: ["image", "local", "free"]
+
+  - id: mock-image
+    provider: mock
+    upstream_model: mock-image-v1
+    display_name: "Mock Image (Built-in Demo)"
+    modality: image
+    unit: image
+    unit_price_usd: 0.03
+    local: true
+    tags: ["image", "demo", "testing"]
+
+  # ==================== AUDIO / TTS MODELS ====================
+  - id: openai-tts-1
+    provider: openai
+    upstream_model: tts-1
+    display_name: "OpenAI TTS-1 / Local Kokoro-Compatible"
+    modality: audio
+    unit: 1k_chars
+    unit_price_usd: 0.015
+    aliases: ["tts-1", "gpt-4o-mini-tts", "kokoro-local"]
+    tags: ["audio", "tts", "openai-compatible"]
+
+  - id: minimax-speech-2.5
+    provider: minimax
+    upstream_model: speech-2.5-hd-preview
+    display_name: "MiniMax Speech 2.5 HD"
+    modality: audio
+    unit: 1k_chars
+    unit_price_usd: 0.05
+    aliases: ["minimax-tts", "speech-02-hd"]
+    tags: ["audio", "tts", "expressive"]
+
+  - id: mock-audio
+    provider: mock
+    upstream_model: mock-audio-v1
+    display_name: "Mock Audio (Built-in Demo)"
+    modality: audio
+    unit: 1k_chars
+    unit_price_usd: 0.015
+    local: true
+    tags: ["audio", "demo", "testing"]

@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>MuxGate — Open-Source Async Multimodal Media Gateway</title>
+<meta name="description" content="The open-source LiteLLM + Content-Addressed Cache + Auto-Mirror Vault + VCR Proxy for AI Video, Image & Audio Models (Seedance, Kling, Wan, MiniMax, Veo, Fal, Replicate, OpenAI, ComfyUI). Single 8MB Go binary with built-in MCP." />
+<meta property="og:title" content="MuxGate — Open-Source Async Multimodal Media Gateway" />
+<meta property="og:description" content="Stop double-billing retried AI video jobs and chasing expired CDN links. Single 8MB Go binary with SHA-256 cache, auto-mirror vault, hard USD breaker, VCR replay & built-in MCP." />
+<meta property="og:image" content="https://xixihhhh.github.io/muxgate/assets/social-preview.png" />
+<meta name="twitter:card" content="summary_large_image" />
+<style>
+  :root {
+    --bg: #07090f;
+    --surface: #0f131d;
+    --card: #131926;
+    --border: #1e273a;
+    --border-hi: #2e3d5b;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --dim: #64748b;
+    --cyan: #38bdf8;
+    --indigo: #818cf8;
+    --green: #10b981;
+    --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+    --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: radial-gradient(circle at 80% 0%, rgba(56,189,248,0.12), transparent 42%),
+                radial-gradient(circle at 12% 24%, rgba(99,102,241,0.11), transparent 45%),
+                var(--bg);
+    color: var(--text); font-family: var(--font-sans); line-height: 1.6;
+  }
+  a { color: inherit; text-decoration: none; }
+  .wrap { max-width: 1140px; margin: 0 auto; padding: 0 24px; }
+
+  nav {
+    position: sticky; top: 0; z-index: 30;
+    background: rgba(7, 9, 15, 0.82); backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+  }
+  .nav-inner { display: flex; align-items: center; justify-content: space-between; height: 64px; gap: 16px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 17px; letter-spacing: -0.4px; }
+  .logo {
+    width: 32px; height: 32px; border-radius: 8px;
+    background: linear-gradient(135deg, #0ea5e9, #6366f1);
+    display: flex; align-items: center; justify-content: center; font-size: 14px; color: #fff;
+  }
+  .nav-links { display: flex; align-items: center; gap: 22px; font-size: 13.5px; color: var(--muted); }
+  .nav-links a:hover { color: var(--text); }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: 9px;
+    font-size: 13.5px; font-weight: 600; cursor: pointer; border: 1px solid var(--border-hi);
+    background: var(--card); color: var(--text); transition: all 0.15s ease;
+  }
+  .btn:hover { background: #1a2234; border-color: #42557d; }
+  .btn-primary { background: linear-gradient(135deg, #0284c7, #4f46e5); border-color: rgba(129,140,248,0.5); color: #fff; }
+  .btn-primary:hover { filter: brightness(1.1); }
+  .btn-sm { padding: 6px 12px; font-size: 12.5px; }
+
+  .hero { padding: 72px 0 44px; text-align: center; }
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 8px; padding: 5px 13px; border-radius: 999px;
+    font-family: var(--font-mono); font-size: 12px; color: var(--cyan);
+    background: rgba(56,189,248,0.1); border: 1px solid rgba(56,189,248,0.3); margin-bottom: 20px;
+  }
+  h1 { font-size: clamp(34px, 5vw, 56px); font-weight: 800; line-height: 1.08; letter-spacing: -1.6px; max-width: 900px; margin: 0 auto 18px; }
+  .grad { background: linear-gradient(90deg, #38bdf8, #818cf8, #34d399); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  .hero p { font-size: 17px; color: var(--muted); max-width: 720px; margin: 0 auto 28px; }
+  .hero-cta { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; margin-bottom: 36px; }
+
+  .shot-frame {
+    border-radius: 16px; border: 1px solid var(--border-hi); overflow: hidden;
+    box-shadow: 0 24px 80px rgba(0,0,0,0.55), 0 0 0 1px rgba(56,189,248,0.12);
+    background: #080a0f;
+  }
+  .shot-frame img { width: 100%; display: block; }
+
+  section { padding: 56px 0; }
+  .sec-hdr { text-align: center; max-width: 700px; margin: 0 auto 32px; }
+  .sec-hdr h2 { font-size: 30px; font-weight: 800; letter-spacing: -0.8px; margin-bottom: 8px; }
+  .sec-hdr p { color: var(--muted); font-size: 15px; }
+
+  .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+  @media (max-width: 960px) { .grid-4 { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 580px) { .grid-4 { grid-template-columns: 1fr; } .nav-links { display: none; } }
+
+  .pillar {
+    background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 20px;
+  }
+  .pillar-tag { font-family: var(--font-mono); font-size: 11px; color: var(--cyan); text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 8px; }
+  .pillar h3 { font-size: 16px; font-weight: 700; margin-bottom: 6px; }
+  .pillar p { font-size: 13.5px; color: var(--muted); }
+
+  /* Interactive Calculator */
+  .calc-box {
+    background: var(--surface); border: 1px solid var(--border-hi); border-radius: 16px;
+    padding: 26px; display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 28px; align-items: start;
+  }
+  @media (max-width: 860px) { .calc-box { grid-template-columns: 1fr; } }
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field label { font-size: 12px; font-weight: 600; color: var(--muted); display: flex; justify-content: space-between; }
+  .field select, .field input[type="range"] {
+    background: var(--bg); border: 1px solid var(--border-hi); border-radius: 8px;
+    padding: 9px 10px; color: var(--text); font-size: 13.5px;
+  }
+  .field input[type="range"] { padding: 0; accent-color: #38bdf8; }
+  .calc-result {
+    background: var(--card); border: 1px solid rgba(16,185,129,0.35); border-radius: 14px; padding: 20px;
+  }
+  .big-save { font-size: 40px; font-weight: 800; font-family: var(--font-mono); color: var(--green); letter-spacing: -1.5px; line-height: 1.1; }
+  .stat-row { display: flex; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--border); font-size: 13px; }
+  .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+  .bar-row { margin-top: 10px; }
+  .bar-lbl { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .bar-track { height: 7px; border-radius: 999px; background: #1a2335; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #0ea5e9, #6366f1); }
+
+  /* Snippets */
+  .code-panel { background: var(--surface); border: 1px solid var(--border-hi); border-radius: 14px; overflow: hidden; }
+  .code-tabs { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--border); gap: 8px; flex-wrap: wrap; }
+  .tab-group { display: flex; gap: 6px; flex-wrap: wrap; }
+  .ctab {
+    background: transparent; border: 1px solid transparent; color: var(--muted);
+    padding: 6px 12px; border-radius: 7px; font-size: 12.5px; font-weight: 600; cursor: pointer;
+  }
+  .ctab.active { background: var(--card); border-color: var(--border-hi); color: var(--text); }
+  pre {
+    padding: 18px 20px; overflow-x: auto; font-family: var(--font-mono); font-size: 12.8px;
+    line-height: 1.65; color: #dbeafe; background: #090c14;
+  }
+
+  /* Suite cards */
+  .suite-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  @media (max-width: 780px) { .suite-grid { grid-template-columns: 1fr; } }
+  .suite-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 20px;
+    transition: border-color 0.15s ease;
+  }
+  .suite-card:hover { border-color: var(--cyan); }
+  .suite-card h3 { font-size: 16px; margin-bottom: 6px; display: flex; justify-content: space-between; }
+  .suite-card p { font-size: 13px; color: var(--muted); }
+
+  footer {
+    border-top: 1px solid var(--border); padding: 28px 0 44px; text-align: center;
+    font-size: 13px; color: var(--dim);
+  }
+</style>
+</head>
+<body>
+<nav>
+  <div class="wrap nav-inner">
+    <a class="brand" href="#">
+      <span class="logo">MG</span>
+      <span>MuxGate</span>
+    </a>
+    <div class="nav-links">
+      <a href="#pillars">Architecture</a>
+      <a href="#calculator">Savings Calculator</a>
+      <a href="#quickstart">Quick Start</a>
+      <a href="#suite">Open AI Video Suite</a>
+    </div>
+    <div style="display:flex;gap:8px">
+      <a class="btn btn-sm" href="https://github.com/xixihhhh/muxgate/blob/main/README.zh-CN.md">中文文档</a>
+      <a class="btn btn-sm btn-primary" href="https://github.com/xixihhhh/muxgate">GitHub ★</a>
+    </div>
+  </div>
+</nav>
+
+<header class="hero wrap">
+  <div class="eyebrow">SINGLE 8MB GO BINARY · MIT LICENSE · ZERO EXTERNAL DB · BUILT-IN MCP</div>
+  <h1>The Open-Source Gateway for<br /><span class="grad">AI Video, Image &amp; Audio Models</span></h1>
+  <p>Stop double-billing retried Seedance, Kling, Wan, Veo, and Fal jobs or chasing expired vendor CDN URLs. One self-hosted gateway with SHA-256 deduplication cache, auto-mirror vault, hard USD circuit breaker, and offline VCR replay.</p>
+  <div class="hero-cta">
+    <a class="btn btn-primary" href="#quickstart">Start in 10 Seconds</a>
+    <a class="btn" href="#calculator">Calculate Cache Savings</a>
+    <a class="btn" href="https://github.com/xixihhhh/muxgate/releases/latest">Download Binaries</a>
+  </div>
+  <div class="shot-frame">
+    <img src="./assets/dashboard.png" alt="MuxGate Embedded Web Dashboard showing live async job queue, cache savings, budget gauge, and provider matrix" />
+  </div>
+</header>
+
+<section id="pillars" class="wrap">
+  <div class="sec-hdr">
+    <h2>4 Middleware Pillars Built for Expensive Async Media</h2>
+    <p>Everything ships compiled into a single static binary — including the Studio Dashboard and a native 6-tool stdio MCP server.</p>
+  </div>
+  <div class="grid-4">
+    <div class="pillar">
+      <div class="pillar-tag">01 · SHA-256 Cache</div>
+      <h3>&lt;5ms Deduplication</h3>
+      <p>Deterministic hashing across model, prompt, seed, resolution, audio &amp; reference hashes. Retries return local assets at $0.00 and credit your <code>saved_usd</code> ledger.</p>
+    </div>
+    <div class="pillar">
+      <div class="pillar-tag">02 · Asset Vault</div>
+      <h3>Auto-Mirror Local / S3</h3>
+      <p>Downloads expiring provider URLs immediately to content-addressed local storage or S3 / R2 / MinIO (pure-Go SigV4) so timelines never 403.</p>
+    </div>
+    <div class="pillar">
+      <div class="pillar-tag">03 · Hard Breaker</div>
+      <h3>USD Cap &amp; Fallbacks</h3>
+      <p>Enforces daily, monthly, per-job &amp; per-request <code>max_cost_usd</code> limits before any paid call, with ordered fallback chains (<code>seedance → kling → wan → comfyui</code>).</p>
+    </div>
+    <div class="pillar">
+      <div class="pillar-tag">04 · Dev &amp; CI</div>
+      <h3>VCR &amp; Dry-Run Mode</h3>
+      <p>Run CI at $0.00 using portable JSON VCR cassettes or deterministic valid playable MP4 / PNG / WAV dry-run outputs.</p>
+    </div>
+  </div>
+</section>
+
+<section id="calculator" class="wrap">
+  <div class="sec-hdr">
+    <h2>Interactive Video Cost &amp; Cache-Savings Calculator</h2>
+    <p>Estimate your real studio spend across Seedance, Kling, Wan, MiniMax, Veo, and local ComfyUI — and see what SHA-256 deduplication + VCR testing saves every month.</p>
+  </div>
+  <div class="calc-box">
+    <div>
+      <div class="form-grid">
+        <div class="field">
+          <label>Primary Video Model</label>
+          <select id="c-model" onchange="recalc()">
+            <option value="seedance-2.5" selected>Seedance 2.5 ($0.08/s)</option>
+            <option value="kling-3.0">Kling 3.0 Pro ($0.11/s)</option>
+            <option value="wan-3.0">Wan 3.0 Plus ($0.055/s)</option>
+            <option value="minimax-hailuo-2">MiniMax Hailuo 02 ($0.065/s)</option>
+            <option value="veo-3.1">Google Veo 3.1 ($0.25/s)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Resolution</label>
+          <select id="c-res" onchange="recalc()">
+            <option value="720p">720p (1.0x)</option>
+            <option value="1080p" selected>1080p (1.4–1.5x)</option>
+            <option value="480p">480p (0.7x)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label><span>Clip Duration</span><span class="mono" id="lbl-dur">5s</span></label>
+          <input id="c-dur" type="range" min="3" max="10" value="5" oninput="recalc()" />
+        </div>
+        <div class="field">
+          <label><span>Monthly Pipeline Jobs</span><span class="mono" id="lbl-jobs">600</span></label>
+          <input id="c-jobs" type="range" min="50" max="5000" step="50" value="600" oninput="recalc()" />
+        </div>
+        <div class="field">
+          <label><span>Retries / CI / Re-runs Hit Rate</span><span class="mono" id="lbl-hit">35%</span></label>
+          <input id="c-hit" type="range" min="10" max="75" step="5" value="35" oninput="recalc()" />
+        </div>
+        <div class="field" style="justify-content:center;padding-top:16px">
+          <label style="justify-content:flex-start;gap:8px;cursor:pointer;color:var(--text)">
+            <input id="c-audio" type="checkbox" checked onchange="recalc()" />
+            Synchronized Native Audio
+          </label>
+        </div>
+      </div>
+
+      <div style="margin-top:20px" id="c-bars"></div>
+    </div>
+
+    <div class="calc-result">
+      <div style="font-size:12px;text-transform:uppercase;letter-spacing:0.8px;color:var(--muted);margin-bottom:6px">Estimated Monthly Savings with MuxGate</div>
+      <div class="big-save" id="r-saved">$182.70</div>
+      <div style="font-size:13px;color:var(--muted);margin:6px 0 16px">Annualized savings: <strong class="mono" style="color:var(--text)" id="r-annual">$2,192.40 / yr</strong></div>
+
+      <div class="stat-row"><span>Cost per single clip</span><span class="mono" id="r-unit">$0.8700</span></div>
+      <div class="stat-row"><span>Raw vendor spend (no cache)</span><span class="mono" id="r-raw">$522.00</span></div>
+      <div class="stat-row"><span>MuxGate net live spend</span><span class="mono" style="color:var(--cyan)" id="r-net">$339.30</span></div>
+      <div class="stat-row"><span>Local ComfyUI fallback cost</span><span class="mono" style="color:var(--green)">$0.00 API</span></div>
+    </div>
+  </div>
+</section>
+
+<section id="quickstart" class="wrap">
+  <div class="sec-hdr">
+    <h2>Copy-Paste Integration</h2>
+    <p>Works out of the box with curl, OpenAI SDKs, Docker Compose, Claude Code, OpenAI Codex, and Cursor.</p>
+  </div>
+  <div class="code-panel">
+    <div class="code-tabs">
+      <div class="tab-group">
+        <button class="ctab active" onclick="showTab('cli', this)">10s Quick Start</button>
+        <button class="ctab" onclick="showTab('docker', this)">Docker (&lt;15MB)</button>
+        <button class="ctab" onclick="showTab('mcp', this)">Claude / Codex MCP</button>
+        <button class="ctab" onclick="showTab('api', this)">Unified Async API</button>
+      </div>
+      <button class="btn btn-sm" id="copy-btn" onclick="copySnippet()">Copy</button>
+    </div>
+    <pre id="code-view"></pre>
+  </div>
+</section>
+
+<section id="suite" class="wrap">
+  <div class="sec-hdr">
+    <h2>Part of the Open AI Video Suite</h2>
+    <p>Use MuxGate standalone, or plug it beneath the rest of the local-first <a href="https://github.com/xixihhhh" style="color:var(--cyan)">xixihhhh</a> open video stack.</p>
+  </div>
+  <div class="suite-grid">
+    <a class="suite-card" href="https://github.com/xixihhhh/clipforge">
+      <h3>ClipForge <span>↗</span></h3>
+      <p>AI e-commerce &amp; UGC short-video factory: product-locked video, kinetic overlays, variant matrix &amp; Jianying/CapCut drafts.</p>
+    </a>
+    <a class="suite-card" href="https://github.com/xixihhhh/hotclip">
+      <h3>HotClip <span>↗</span></h3>
+      <p>Local-first open-source Opus Clip alternative with 10-signal highlight detection, 9:16 reframe &amp; FCPXML v1.10 export.</p>
+    </a>
+    <a class="suite-card" href="https://github.com/xixihhhh/ai-short-drama-skill">
+      <h3>Dramake <span>↗</span></h3>
+      <p>AI short-drama director skill for coding agents: dual-timescale storyboards, character bibles &amp; 4-gate anti-slop QA.</p>
+    </a>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    MIT License · Built in Go by <a href="https://github.com/xixihhhh" style="color:var(--cyan)">xixihhhh</a> · <a href="https://github.com/xixihhhh/muxgate" style="color:var(--muted)">github.com/xixihhhh/muxgate</a>
+  </div>
+</footer>
+
+<script>
+const MODELS = {
+  'seedance-2.5': { name: 'Seedance 2.5', rate: 0.08, audio: 1.45, res: {'480p': 0.7, '720p': 1.0, '1080p': 1.5} },
+  'kling-3.0':    { name: 'Kling 3.0 Pro', rate: 0.11, audio: 1.35, res: {'480p': 0.85, '720p': 1.0, '1080p': 1.4} },
+  'wan-3.0':      { name: 'Wan 3.0 Plus', rate: 0.055, audio: 1.25, res: {'480p': 0.65, '720p': 1.0, '1080p': 1.45} },
+  'minimax-hailuo-2': { name: 'MiniMax Hailuo 02', rate: 0.065, audio: 1.0, res: {'480p': 0.8, '720p': 1.0, '1080p': 1.5} },
+  'veo-3.1':      { name: 'Google Veo 3.1', rate: 0.25, audio: 1.50, res: {'480p': 0.85, '720p': 1.0, '1080p': 1.35} }
+};
+
+function clipCost(id, dur, res, audio) {
+  const m = MODELS[id];
+  return m.rate * dur * (m.res[res] || 1) * (audio ? m.audio : 1);
+}
+
+function recalc() {
+  const model = document.getElementById('c-model').value;
+  const res = document.getElementById('c-res').value;
+  const dur = Number(document.getElementById('c-dur').value);
+  const jobs = Number(document.getElementById('c-jobs').value);
+  const hit = Number(document.getElementById('c-hit').value) / 100;
+  const audio = document.getElementById('c-audio').checked;
+
+  document.getElementById('lbl-dur').textContent = dur + 's';
+  document.getElementById('lbl-jobs').textContent = jobs.toLocaleString();
+  document.getElementById('lbl-hit').textContent = Math.round(hit * 100) + '%';
+
+  const unit = clipCost(model, dur, res, audio);
+  const raw = unit * jobs;
+  const saved = raw * hit;
+  const net = raw - saved;
+
+  document.getElementById('r-unit').textContent = '$' + unit.toFixed(4);
+  document.getElementById('r-raw').textContent = '$' + raw.toFixed(2);
+  document.getElementById('r-net').textContent = '$' + net.toFixed(2);
+  document.getElementById('r-saved').textContent = '$' + saved.toFixed(2);
+  document.getElementById('r-annual').textContent = '$' + (saved * 12).toFixed(2) + ' / yr';
+
+  const rows = Object.keys(MODELS).map(k => ({ id: k, name: MODELS[k].name, c: clipCost(k, dur, res, audio) }));
+  const maxC = Math.max(...rows.map(r => r.c), 0.01);
+  document.getElementById('c-bars').innerHTML = rows.sort((a,b) => a.c - b.c).map(r => `
+    <div class="bar-row">
+      <div class="bar-lbl"><span>${r.name}${r.id === model ? ' (selected)' : ''}</span><span class="mono">$${r.c.toFixed(4)} / clip</span></div>
+      <div class="bar-track"><div class="bar-fill" style="width:${Math.max(4, (r.c/maxC)*100)}%"></div></div>
+    </div>`).join('');
+}
+
+const SNIPPETS = {
+  cli: `# Install & launch zero-key dry-run gateway + Studio Dashboard
+go install github.com/xixihhhh/muxgate/cmd/muxgate@latest
+muxgate serve --mode dry-run
+
+# Pre-flight cross-provider price estimate
+muxgate estimate --model seedance-2.5 --duration 5 --resolution 1080p --audio --compare
+
+# Submit twice -> 1st mirrors MP4 to /assets/<id>, 2nd hits SHA-256 cache in <5ms ($0.00!)
+muxgate submit --mode dry-run --model seedance-2.5 --prompt "Neon rain in Tokyo" --max-cost 1.5 --out shot.mp4`,
+  docker: `# <15MB scratch container with persistent WAL + Asset Vault volume
+docker run -d --name muxgate \\
+  -p 8787:8787 \\
+  -v muxgate_data:/data \\
+  -e MUXGATE_MODE=live \\
+  -e MUXGATE_BUDGET_DAILY_USD=50 \\
+  -e ARK_API_KEY="$ARK_API_KEY" \\
+  -e KLING_ACCESS_KEY="$KLING_ACCESS_KEY" \\
+  -e KLING_SECRET_KEY="$KLING_SECRET_KEY" \\
+  ghcr.io/xixihhhh/muxgate:latest`,
+  mcp: `// Add directly to Claude Code, Cursor, or Codex MCP config (zero Node/Python needed!)
+{
+  "mcpServers": {
+    "muxgate": {
+      "command": "muxgate",
+      "args": ["mcp", "--mode", "dry-run"]
+    }
+  }
+}
+
+// Exposes 6 guarded tools:
+// estimate_media_cost · list_media_models · generate_media (requires max_cost_usd!)
+// get_media_job · get_budget_status · search_cached_assets`,
+  api: `curl -X POST http://127.0.0.1:8787/v1/media/jobs \\
+  -H "Content-Type: application/json" \\
+  -H "Idempotency-Key: shot-ep01-004" \\
+  -d '{
+    "model": "seedance-2.5",
+    "prompt": "Cinematic dolly shot of neon rain on wet Tokyo asphalt",
+    "duration_sec": 5,
+    "resolution": "1080p",
+    "audio": true,
+    "max_cost_usd": 1.25,
+    "fallback_models": ["kling-3.0", "wan-3.0", "comfyui/wan2.1"],
+    "webhook_url": "https://studio.example.com/hooks/muxgate"
+  }'`
+};
+
+let activeKey = 'cli';
+function showTab(k, btn) {
+  activeKey = k;
+  document.getElementById('code-view').textContent = SNIPPETS[k];
+  document.querySelectorAll('.ctab').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+}
+function copySnippet() {
+  navigator.clipboard.writeText(SNIPPETS[activeKey]);
+  const btn = document.getElementById('copy-btn');
+  btn.textContent = 'Copied!';
+  setTimeout(() => { btn.textContent = 'Copy'; }, 1500);
+}
+
+recalc();
+showTab('cli');
+</script>
+</body>
+</html>

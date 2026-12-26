@@ -1,0 +1,9 @@
+bin/
+dist/
+data/
+.DS_Store
+*.log
+*.cassette.json
+muxgate
+muxgate.exe
+.env

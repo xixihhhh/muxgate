@@ -1,0 +1,90 @@
+# MuxGate Configuration Example
+# Copy to muxgate.yaml and start with: muxgate serve --config muxgate.yaml
+
+server:
+  addr: "127.0.0.1:8787"
+  public_url: ""          # Optional external URL prefix for /assets/<id>
+  api_key: ""             # Optional Bearer / X-API-Key guard on /v1/*
+  poll_interval: "1500ms"
+  job_timeout: "10m"
+  workers: 4
+
+# Operating mode: live | vcr | dry-run
+mode: "dry-run"
+data_dir: "./data"
+
+pricing:
+  # Optional path to override or extend built-in model rates
+  file: ""
+
+budget:
+  daily_usd: 50.0
+  monthly_usd: 500.0
+  per_job_usd: 10.0
+  reject_http_429: false  # false -> HTTP 402 Payment Required; true -> HTTP 429
+
+cache:
+  enabled: true
+
+vcr:
+  dir: "./data/cassettes"
+  record: true            # Set false in CI to strictly replay offline cassettes
+
+storage:
+  assets_dir: "./data/assets"
+  # Optional S3 / Cloudflare R2 / MinIO auto-mirror (pure-Go SigV4, zero SDK bloat)
+  s3:
+    enabled: false
+    endpoint: "https://<account-id>.r2.cloudflarestorage.com"
+    region: "auto"
+    bucket: "muxgate-vault"
+    prefix: "assets"
+    access_key: ""
+    secret_key: ""
+    public_base_url: "https://media.example.com"
+
+routes:
+  video:
+    default_model: "seedance-2.5"
+    fallback_models:
+      - "kling-3.0"
+      - "wan-3.0"
+      - "comfyui/wan2.1"
+  image:
+    default_model: "gpt-image-1"
+    fallback_models:
+      - "fal-flux-pro"
+      - "wan-image-2.5"
+      - "comfyui/flux-dev"
+  audio:
+    default_model: "openai-tts-1"
+    fallback_models:
+      - "minimax-speech-2.5"
+
+providers:
+  seedance:
+    base_url: "https://ark.cn-beijing.volces.com"
+    # api_key: set via ARK_API_KEY env var
+  kling:
+    base_url: "https://api.klingai.com"
+    # api_key / secret_key: set via KLING_ACCESS_KEY & KLING_SECRET_KEY
+  wan:
+    base_url: "https://dashscope.aliyuncs.com"
+    # api_key: set via DASHSCOPE_API_KEY
+  minimax:
+    base_url: "https://api.minimaxi.chat"
+    # api_key: set via MINIMAX_API_KEY
+  veo:
+    base_url: "https://generativelanguage.googleapis.com"
+    # api_key: set via GEMINI_API_KEY
+  fal:
+    base_url: "https://queue.fal.run"
+    # api_key: set via FAL_KEY
+  replicate:
+    base_url: "https://api.replicate.com"
+    # api_key: set via REPLICATE_API_TOKEN
+  openai:
+    base_url: "https://api.openai.com" # Point to http://127.0.0.1:8880 for local Kokoro/CosyVoice TTS
+    # api_key: set via OPENAI_API_KEY
+  comfyui:
+    base_url: "http://127.0.0.1:8188"

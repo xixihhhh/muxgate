@@ -1,0 +1,32 @@
+services:
+  muxgate:
+    build: .
+    image: ghcr.io/xixihhhh/muxgate:latest
+    container_name: muxgate
+    restart: unless-stopped
+    ports:
+      - "8787:8787"
+    environment:
+      MUXGATE_ADDR: "0.0.0.0:8787"
+      MUXGATE_DATA_DIR: "/data"
+      # Switch to "live" or "vcr" once provider API keys are configured
+      MUXGATE_MODE: "${MUXGATE_MODE:-dry-run}"
+      MUXGATE_BUDGET_DAILY_USD: "${MUXGATE_BUDGET_DAILY_USD:-50}"
+      MUXGATE_BUDGET_MONTHLY_USD: "${MUXGATE_BUDGET_MONTHLY_USD:-500}"
+      MUXGATE_BUDGET_PER_JOB_USD: "${MUXGATE_BUDGET_PER_JOB_USD:-10}"
+      # Optional provider keys (bring only what you use)
+      ARK_API_KEY: "${ARK_API_KEY:-}"
+      KLING_ACCESS_KEY: "${KLING_ACCESS_KEY:-}"
+      KLING_SECRET_KEY: "${KLING_SECRET_KEY:-}"
+      DASHSCOPE_API_KEY: "${DASHSCOPE_API_KEY:-}"
+      MINIMAX_API_KEY: "${MINIMAX_API_KEY:-}"
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+      FAL_KEY: "${FAL_KEY:-}"
+      REPLICATE_API_TOKEN: "${REPLICATE_API_TOKEN:-}"
+      OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
+      COMFYUI_URL: "${COMFYUI_URL:-http://host.docker.internal:8188}"
+    volumes:
+      - muxgate_data:/data
+
+volumes:
+  muxgate_data:
