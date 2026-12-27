@@ -91,12 +91,15 @@ class TestMuxGatePythonSDK(unittest.TestCase):
             self.assertEqual(up2["id"], up1["id"])
             self.assertTrue(up2["deduplicated"])
 
-            # Submit job twice referencing uploaded asset -> cache hit
+            # Alternate URL forms share a reference role. A first frame is a different input.
             j1 = client.submit_job("Orbital product hero shot", model="seedance-2.5", duration_sec=5, resolution="1080p", audio=True, reference_asset_ids=[up1["id"]], wait=True)
-            j2 = client.submit_job("Orbital product hero shot", model="seedance-2.5", duration_sec=5, resolution="1080p", audio=True, input_image_url=up1["url"], wait=True)
+            j2 = client.submit_job("Orbital product hero shot", model="seedance-2.5", duration_sec=5, resolution="1080p", audio=True, reference_urls=[up1["url"]], wait=True)
             self.assertFalse(j1["cache_hit"])
             self.assertTrue(j2["cache_hit"])
             self.assertGreater(j2["saved_usd"], 0)
+            first_frame = client.submit_job("Orbital product hero shot", model="seedance-2.5", duration_sec=5, resolution="1080p", audio=True, input_image_url=up1["url"], wait=True)
+            self.assertFalse(first_frame["cache_hit"])
+            self.assertNotEqual(first_frame["cache_key"], j2["cache_key"])
 
             # Submit shot-manifest.json batch + fetch resolved manifest
             manifest = {
