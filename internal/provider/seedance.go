@@ -35,6 +35,9 @@ func (a *SeedanceAdapter) Submit(ctx context.Context, req *ProviderRequest) (*Su
 	if !a.Configured() {
 		return nil, fmt.Errorf("seedance not configured: set ARK_API_KEY")
 	}
+	if len(req.Request.ReferenceAssetIDs) > 0 {
+		return nil, fmt.Errorf("resolve reference_asset_ids in the gateway before submitting to seedance")
+	}
 	content := []map[string]any{{"type": "text", "text": req.Request.Prompt}}
 	if req.Request.InputImageURL != "" {
 		content = append(content, map[string]any{

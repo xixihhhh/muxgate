@@ -1,9 +1,17 @@
 ---
 name: muxgate
-description: Operate MuxGate v0.3.0 — the open-source single-binary async multimodal media gateway for AI video (Seedance, Kling, Wan, MiniMax, Veo, Fal, Replicate, ComfyUI), image, and audio/TTS models with a drop-in OpenAI-compatible /v1/images/generations proxy (1-line baseURL swap, url & b64_json, X-MuxGate-Cache), SHA-256 deduplication cache, shot-manifest.json v1.0 batch matrix engine, HMAC-SHA256 webhooks, multi-project quotas, content-addressed Asset Vault uploads, live SSE telemetry, zero-dep TS/Python SDKs, and 10 guarded stdio MCP tools. Use whenever an agent or pipeline needs to estimate costs, proxy OpenAI Images calls with caching & budget guards, render single shots or shot-manifest.json batches with hard USD caps, inspect provider P50/P95 telemetry, manage Vault assets, or run zero-cost dry-run/VCR media tests.
+description: Operate MuxGate v0.4.0 — the open-source single-binary async multimodal media gateway for AI video (Seedance, Kling, Wan, MiniMax, Veo, Fal, Replicate, ComfyUI), image, and audio/TTS models with a drop-in OpenAI-compatible /v1/images/generations proxy (1-line baseURL swap, url & b64_json, X-MuxGate-Cache), SHA-256 deduplication cache, shot-manifest.json v1.0 batch matrix engine, HMAC-SHA256 webhooks, multi-project quotas, content-addressed Asset Vault uploads, live SSE telemetry, zero-dep TS/Python SDKs, and 10 guarded stdio MCP tools. Use whenever an agent or pipeline needs to estimate costs, proxy OpenAI Images calls with caching & budget guards, render single shots or shot-manifest.json batches with hard USD caps, inspect provider P50/P95 telemetry, manage Vault assets, or run zero-cost dry-run/VCR media tests.
 ---
 
-# MuxGate Agent Skill (v0.3.0)
+# MuxGate Agent Skill (v0.4.0)
+
+## v0.4.0 reliability and operating limits
+
+- Send an `Idempotency-Key` per order. Within one project, equivalent retries return the original job, including concurrent requests. Reusing a key with different generation inputs returns HTTP 409.
+- Each provider attempt must fit request, batch, project and gateway limits. A rejected job costs nothing and returns HTTP 402 or 429. A partially successful batch reports its per-item failures and `budget_tripped`.
+- Provider acceptance records the task ID and catalog estimate together before polling. If polling or mirroring fails, check that task with the provider before creating another order. The estimate is conservative and may differ from the provider invoice.
+- Use one writer per data directory. Restart recovery preserves charges and marks interrupted work for review. A crash during submission can leave the provider outcome unknown. The gateway accounts for that exposure and does not retry it automatically.
+- Uploads accept up to 32 MiB of file data. Larger files return HTTP 413. Live, dry-run and VCR use separate project caches. The new cache key changes cassette names, so record fresh fixtures explicitly before offline replay.
 
 MuxGate protects autonomous coding agents and AI video pipelines from double-billing retries, expired vendor CDN links, and runaway video-generation spend.
 

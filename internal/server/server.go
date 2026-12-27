@@ -152,7 +152,9 @@ func (s *Server) handleCreateJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	status := http.StatusAccepted
-	if job.Status.IsTerminal() {
+	if job.ErrorCode == "budget_exceeded" {
+		status = s.budgetRejectionStatus()
+	} else if job.Status.IsTerminal() {
 		status = http.StatusOK
 	}
 	writeJSON(w, status, job)
@@ -225,7 +227,9 @@ func (s *Server) handleCreateBatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	status := http.StatusAccepted
-	if batch.Status.IsTerminal() {
+	if batch.BudgetTripped && batch.Status == media.BatchStatusFailed {
+		status = s.budgetRejectionStatus()
+	} else if batch.Status.IsTerminal() {
 		status = http.StatusOK
 	}
 	writeJSON(w, status, batch)
@@ -293,7 +297,9 @@ func (s *Server) handleCreateBatchFromManifest(w http.ResponseWriter, r *http.Re
 		return
 	}
 	status := http.StatusAccepted
-	if batch.Status.IsTerminal() {
+	if batch.BudgetTripped && batch.Status == media.BatchStatusFailed {
+		status = s.budgetRejectionStatus()
+	} else if batch.Status.IsTerminal() {
 		status = http.StatusOK
 	}
 	writeJSON(w, status, batch)
@@ -533,6 +539,13 @@ func (s *Server) handleSSEEvents(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+const maxAssetBytes = 32 << 20
+const maxUploadMetadataBytes = 1 << 20
+
+func uploadTooLarge(w http.ResponseWriter) {
+	writeError(w, http.StatusRequestEntityTooLarge, "asset_too_large", "file exceeds the 32 MiB upload limit")
+}
+
 func (s *Server) handleUploadAsset(w http.ResponseWriter, r *http.Request) {
 	ct := strings.ToLower(r.Header.Get("Content-Type"))
 	var (
@@ -545,7 +558,17 @@ func (s *Server) handleUploadAsset(w http.ResponseWriter, r *http.Request) {
 	)
 
 	if strings.HasPrefix(ct, "multipart/form-data") {
-		if err := r.ParseMultipartForm(32 << 20); err != nil {
+		r.Body = http.MaxBytesReader(w, r.Body, maxAssetBytes+maxUploadMetadataBytes)
+		err := r.ParseMultipartForm(1 << 20)
+		if r.MultipartForm != nil {
+			defer r.MultipartForm.RemoveAll()
+		}
+		if err != nil {
+			var tooLarge *http.MaxBytesError
+			if errors.As(err, &tooLarge) {
+				uploadTooLarge(w)
+				return
+			}
 			writeError(w, http.StatusBadRequest, "invalid_multipart", err.Error())
 			return
 		}
@@ -555,7 +578,11 @@ func (s *Server) handleUploadAsset(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		defer file.Close()
-		raw, err := io.ReadAll(io.LimitReader(file, 32<<20))
+		if hdr.Size > maxAssetBytes {
+			uploadTooLarge(w)
+			return
+		}
+		raw, err := io.ReadAll(io.LimitReader(file, maxAssetBytes+1))
 		if err != nil {
 			writeError(w, http.StatusBadRequest, "read_error", err.Error())
 			return
@@ -578,7 +605,22 @@ func (s *Server) handleUploadAsset(w http.ResponseWriter, r *http.Request) {
 			Prompt      string         `json:"prompt"`
 			ProjectID   string         `json:"project_id"`
 		}
-		if err := decodeJSONLimit(r, &body, 32<<20); err != nil {
+		r.Body = http.MaxBytesReader(w, r.Body, int64(base64.StdEncoding.EncodedLen(maxAssetBytes)+maxUploadMetadataBytes))
+		decoder := json.NewDecoder(r.Body)
+		err := decoder.Decode(&body)
+		if err == nil {
+			if err = decoder.Decode(new(any)); err == io.EOF {
+				err = nil
+			} else if err == nil {
+				err = errors.New("expected a single JSON object")
+			}
+		}
+		if err != nil {
+			var tooLarge *http.MaxBytesError
+			if errors.As(err, &tooLarge) {
+				uploadTooLarge(w)
+				return
+			}
 			writeError(w, http.StatusBadRequest, "invalid_request", err.Error())
 			return
 		}
@@ -613,6 +655,10 @@ func (s *Server) handleUploadAsset(w http.ResponseWriter, r *http.Request) {
 		projectID = body.ProjectID
 	}
 
+	if len(data) > maxAssetBytes {
+		uploadTooLarge(w)
+		return
+	}
 	projectID = s.requestProjectID(r, projectID)
 	asset, dedup, err := s.engine.UploadAsset(r.Context(), data, modality, contentType, filename, projectID, prompt)
 	if err != nil {
@@ -805,6 +851,10 @@ func (s *Server) handleOpenAIVideo(w http.ResponseWriter, r *http.Request) {
 		s.writeEngineError(w, err)
 		return
 	}
+	if job.ErrorCode == "budget_exceeded" {
+		writeError(w, s.budgetRejectionStatus(), "budget_exceeded", job.Error)
+		return
+	}
 	data := make([]map[string]any, 0, len(job.Assets))
 	for _, a := range job.Assets {
 		data = append(data, map[string]any{
@@ -861,6 +911,10 @@ func (s *Server) handleOpenAISpeech(w http.ResponseWriter, r *http.Request) {
 		s.writeEngineError(w, err)
 		return
 	}
+	if job.ErrorCode == "budget_exceeded" {
+		writeError(w, s.budgetRejectionStatus(), "budget_exceeded", job.Error)
+		return
+	}
 	if job.Status != media.StatusSucceeded || len(job.Assets) == 0 {
 		writeError(w, http.StatusBadGateway, "generation_failed", job.Error)
 		return
@@ -882,14 +936,21 @@ func (s *Server) handleOpenAISpeech(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(raw)
 }
 
+func (s *Server) budgetRejectionStatus() int {
+	if s.engine.Config().Budget.RejectHTTP429 {
+		return http.StatusTooManyRequests
+	}
+	return http.StatusPaymentRequired
+}
+
 func (s *Server) writeEngineError(w http.ResponseWriter, err error) {
+	if errors.Is(err, engine.ErrIdempotencyConflict) || errors.Is(err, store.ErrDuplicateKey) {
+		writeError(w, http.StatusConflict, "idempotency_conflict", err.Error())
+		return
+	}
 	var be *budget.ExceededError
 	if errors.As(err, &be) {
-		code := http.StatusPaymentRequired
-		if s.engine.Config().Budget.RejectHTTP429 {
-			code = http.StatusTooManyRequests
-		}
-		writeJSON(w, code, map[string]any{
+		writeJSON(w, s.budgetRejectionStatus(), map[string]any{
 			"error": map[string]any{
 				"type":                  "insufficient_quota",
 				"code":                  "budget_exceeded",

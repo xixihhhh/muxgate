@@ -140,6 +140,7 @@ type Job struct {
 
 	CreatedAt   time.Time  `json:"created_at"`
 	UpdatedAt   time.Time  `json:"updated_at"`
+	AcceptedAt  *time.Time `json:"accepted_at,omitempty"`
 	CompletedAt *time.Time `json:"completed_at,omitempty"`
 	LatencyMS   int64      `json:"latency_ms,omitempty"`
 }

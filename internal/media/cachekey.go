@@ -9,6 +9,10 @@ import (
 )
 
 type canonicalCachePayload struct {
+	ProjectID      string         `json:"project_id,omitempty"`
+	Mode           Mode           `json:"mode,omitempty"`
+	InputHash      string         `json:"input_hash,omitempty"`
+	Fallbacks      []string       `json:"fallbacks,omitempty"`
 	Provider       string         `json:"provider"`
 	Model          string         `json:"model"`
 	Modality       Modality       `json:"modality"`
@@ -83,7 +87,7 @@ func ComputeCacheKey(provider string, req JobRequest) string {
 			refs = append(refs, d)
 		}
 	}
-	addRef(req.InputImageURL)
+
 	for _, r := range req.ReferenceURLs {
 		addRef(r)
 	}
@@ -98,6 +102,10 @@ func ComputeCacheKey(provider string, req JobRequest) string {
 	}
 
 	payload := canonicalCachePayload{
+		ProjectID:      strings.TrimSpace(req.ProjectID),
+		Mode:           req.ModeOverride,
+		InputHash:      NormalizeReferenceDigest(req.InputImageURL),
+		Fallbacks:      req.FallbackModels,
 		Provider:       strings.ToLower(strings.TrimSpace(provider)),
 		Model:          strings.ToLower(strings.TrimSpace(req.Model)),
 		Modality:       req.Modality,

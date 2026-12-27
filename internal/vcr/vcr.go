@@ -11,9 +11,19 @@ import (
 	"github.com/xixihhhh/muxgate/internal/media"
 )
 
+// Artifact stores each additional output in the original provider order.
+// Version 1 recordings with a single top-level payload remain readable.
+type Artifact struct {
+	ContentType string `json:"content_type"`
+	Extension   string `json:"extension"`
+	SourceURL   string `json:"source_url,omitempty"`
+	Data        []byte `json:"payload_base64"`
+}
+
 // Cassette is a portable JSON recording of a vendor generation response and artifact
 // for zero-cost offline CI/dev replay.
 type Cassette struct {
+	Additional   []Artifact     `json:"additional,omitempty"`
 	Version      string         `json:"version"`
 	CacheKey     string         `json:"cache_key"`
 	RecordedAt   time.Time      `json:"recorded_at"`
@@ -74,6 +84,9 @@ func (r *Recorder) Load(cacheKey string) (*Cassette, []byte, bool, error) {
 // Save writes a cassette atomically to disk.
 func (r *Recorder) Save(c Cassette, payload []byte) error {
 	c.Version = "1"
+	if len(c.Additional) > 0 {
+		c.Version = "2"
+	}
 	if c.RecordedAt.IsZero() {
 		c.RecordedAt = time.Now().UTC()
 	}
@@ -83,11 +96,20 @@ func (r *Recorder) Save(c Cassette, payload []byte) error {
 		return err
 	}
 	dst := r.pathFor(c.CacheKey)
-	tmp := dst + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+	f, err := os.CreateTemp(r.dir, ".cassette-*")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, dst)
+	defer os.Remove(f.Name())
+	_, err = f.Write(b)
+	closeErr := f.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	return os.Rename(f.Name(), dst)
 }
 
 // Count returns how many cassettes exist in the VCR directory.

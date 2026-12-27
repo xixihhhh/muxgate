@@ -3,6 +3,7 @@ package events
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"sync"
 	"time"
 
@@ -59,15 +60,24 @@ func (h *Hub) Publish(evType, projectID string, data any) {
 	if h == nil {
 		return
 	}
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	if len(h.subs) == 0 {
+		return
+	}
+	// The publisher still owns the job here. Freeze nested slices/maps before
+	// returning control to a worker that may immediately change them.
+	snapshot, err := json.Marshal(data)
+	if err != nil {
+		return
+	}
 	ev := media.SSEEvent{
 		ID:        newEventID(),
 		Type:      evType,
 		ProjectID: projectID,
 		Timestamp: time.Now().UTC(),
-		Data:      data,
+		Data:      json.RawMessage(snapshot),
 	}
-	h.mu.RLock()
-	defer h.mu.RUnlock()
 	for _, sub := range h.subs {
 		if sub.projectFilter != "" && ev.ProjectID != "" && sub.projectFilter != ev.ProjectID {
 			continue

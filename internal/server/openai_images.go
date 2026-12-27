@@ -23,14 +23,14 @@ const (
 )
 
 type openAIImageRequest struct {
-	Model          string   `json:"model"`
-	Prompt         string   `json:"prompt"`
-	N              *int     `json:"n,omitempty"`
-	Size           string   `json:"size,omitempty"`
-	ResponseFormat string   `json:"response_format,omitempty"`
-	Quality        string   `json:"quality,omitempty"`
-	Style          string   `json:"style,omitempty"`
-	User           string   `json:"user,omitempty"`
+	Model          string `json:"model"`
+	Prompt         string `json:"prompt"`
+	N              *int   `json:"n,omitempty"`
+	Size           string `json:"size,omitempty"`
+	ResponseFormat string `json:"response_format,omitempty"`
+	Quality        string `json:"quality,omitempty"`
+	Style          string `json:"style,omitempty"`
+	User           string `json:"user,omitempty"`
 
 	// Optional MuxGate gateway controls (backwards-compatible with v0.2.0)
 	Seed           *int64   `json:"seed,omitempty"`
@@ -350,6 +350,10 @@ func (s *Server) writeOpenAIEngineError(w http.ResponseWriter, err error) {
 				"remaining_monthly_usd": be.RemainingMonthlyUSD,
 			},
 		})
+		return
+	}
+	if errors.Is(err, engine.ErrIdempotencyConflict) {
+		writeOpenAIError(w, http.StatusConflict, "invalid_request_error", "idempotency_conflict", nil, err.Error())
 		return
 	}
 	if errors.Is(err, engine.ErrCacheMissOnly) {

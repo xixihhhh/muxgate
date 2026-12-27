@@ -6,6 +6,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-27
+
+### Fixed
+
+- Reject uploads above 32 MiB with HTTP 413 and remove multipart temporary files. Exact-limit uploads retain their complete content.
+- Serialize concurrent creation by project and idempotency key. Conflicting requests return 409. Separate dry-run, live and VCR caches and respect cache-only mode even when caching is disabled.
+- Reserve request, batch, project and global budgets before each candidate. Persist accepted task IDs and estimated spend in a single WAL entry. Poll and mirror failures cannot trigger a second purchase.
+- Recover a torn final log write before appending. Use incremental batch progress, running spend totals and immutable SSE and async HTTP snapshots.
+- Distinguish first frames from reference images, resolve local reference IDs for Seedance, replay all VCR outputs and preserve manifest source, extensions and warnings.
+
+### Operating notes
+
+- One gateway writer per data directory. Interrupted orders require provider reconciliation. Cache keys changed, including cassette filenames.
+- Build the local Docker Compose image from source. Release archives include cross-platform checksums.
+
 ## [0.3.0] - 2026-12-26
 
 ### Added
@@ -50,7 +65,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - SHA-256 request deduplication cache preventing double-billed retries, pre-flight USD cost estimator, automatic provider fallback chains, local asset mirroring, embedded web dashboard, and native stdio MCP server.
 - Cross-platform static release binaries (`linux`/`darwin`/`windows`) and `<20MB` multi-stage Docker image.
 
-[Unreleased]: https://github.com/xixihhhh/muxgate/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/xixihhhh/muxgate/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/xixihhhh/muxgate/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/xixihhhh/muxgate/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/xixihhhh/muxgate/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/xixihhhh/muxgate/compare/v0.1.0...v0.1.1

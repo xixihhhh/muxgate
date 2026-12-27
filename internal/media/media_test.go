@@ -75,8 +75,8 @@ func TestComputeCacheKeyUploadedAssetDeterministic(t *testing.T) {
 	k2 := ComputeCacheKey("seedance", r2)
 	k3 := ComputeCacheKey("seedance", r3)
 	k4 := ComputeCacheKey("seedance", r4)
-	if k1 != k2 || k2 != k3 || k3 != k4 {
-		t.Fatalf("expected identical cache keys across asset reference forms: %s %s %s %s", k1, k2, k3, k4)
+	if k1 != k2 || k2 == k3 || k3 != k4 {
+		t.Fatalf("expected identical keys only within each reference role: %s %s %s %s", k1, k2, k3, k4)
 	}
 }
 

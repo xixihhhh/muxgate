@@ -32,23 +32,23 @@ type ProjectSummary struct {
 
 // WebhookDelivery records a single HMAC-signed async webhook dispatch with retry telemetry.
 type WebhookDelivery struct {
-	ID           string     `json:"id"`
-	Event        string     `json:"event"`
-	TargetURL    string     `json:"target_url"`
-	JobID        string     `json:"job_id,omitempty"`
-	BatchID      string     `json:"batch_id,omitempty"`
-	ProjectID    string     `json:"project_id"`
-	Signed       bool       `json:"signed"`
-	Signature    string     `json:"signature,omitempty"`
-	Status       string     `json:"status"` // "pending" | "retrying" | "delivered" | "failed"
-	Attempts     int        `json:"attempts"`
-	MaxAttempts  int        `json:"max_attempts"`
-	StatusCode   int        `json:"status_code,omitempty"`
-	Error        string     `json:"error,omitempty"`
-	LatencyMS    int64      `json:"latency_ms,omitempty"`
-	CreatedAt    time.Time  `json:"created_at"`
-	UpdatedAt    time.Time  `json:"updated_at"`
-	DeliveredAt  *time.Time `json:"delivered_at,omitempty"`
+	ID          string     `json:"id"`
+	Event       string     `json:"event"`
+	TargetURL   string     `json:"target_url"`
+	JobID       string     `json:"job_id,omitempty"`
+	BatchID     string     `json:"batch_id,omitempty"`
+	ProjectID   string     `json:"project_id"`
+	Signed      bool       `json:"signed"`
+	Signature   string     `json:"signature,omitempty"`
+	Status      string     `json:"status"` // "pending" | "retrying" | "delivered" | "failed"
+	Attempts    int        `json:"attempts"`
+	MaxAttempts int        `json:"max_attempts"`
+	StatusCode  int        `json:"status_code,omitempty"`
+	Error       string     `json:"error,omitempty"`
+	LatencyMS   int64      `json:"latency_ms,omitempty"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
+	DeliveredAt *time.Time `json:"delivered_at,omitempty"`
 }
 
 type BatchStatus string
@@ -88,6 +88,8 @@ type BatchRequest struct {
 
 // BatchItem tracks the runtime result of a single item in a Batch.
 type BatchItem struct {
+	DurationSec  float64   `json:"duration_sec,omitempty"`
+	Modality     Modality  `json:"modality,omitempty"`
 	Index        int       `json:"index"`
 	ID           string    `json:"id"`
 	Title        string    `json:"title,omitempty"`
@@ -139,6 +141,9 @@ type Batch struct {
 // ShotManifest represents the cross-repo Open AI Video Suite `shot-manifest.json` v1.0 schema
 // shared with ClipForge, HotClip, Dramake, and CutBridge.
 type ShotManifest struct {
+	Source        any                 `json:"source,omitempty"`
+	Extensions    map[string]any      `json:"extensions,omitempty"`
+	Warnings      []any               `json:"warnings,omitempty"`
 	SchemaVersion string              `json:"schema_version"`
 	SourceTool    string              `json:"source_tool,omitempty"`
 	GeneratedAt   string              `json:"generated_at,omitempty"`
@@ -174,6 +179,10 @@ type ShotManifestSubtitle struct {
 }
 
 type ShotManifestShot struct {
+	TrackID           string                 `json:"track_id,omitempty"`
+	Kind              string                 `json:"kind,omitempty"`
+	MediaKind         string                 `json:"media_kind,omitempty"`
+	Extensions        map[string]any         `json:"extensions,omitempty"`
 	ID                string                 `json:"id"`
 	Title             string                 `json:"title,omitempty"`
 	SourceURI         string                 `json:"source_uri"`

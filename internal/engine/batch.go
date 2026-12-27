@@ -3,12 +3,14 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/xixihhhh/muxgate/internal/budget"
 	"github.com/xixihhhh/muxgate/internal/media"
 	"github.com/xixihhhh/muxgate/internal/store"
 	"github.com/xixihhhh/muxgate/internal/webhook"
@@ -52,7 +54,18 @@ func (e *Engine) SubmitManifestBatch(ctx context.Context, req media.ManifestBatc
 	}
 
 	items := make([]media.BatchItemRequest, 0, len(m.Shots))
+	trackKinds := make(map[string]string)
+	for _, track := range m.Tracks {
+		trackKinds[track.ID] = track.Kind
+	}
 	for i, shot := range m.Shots {
+		for _, kind := range []string{shot.Kind, shot.MediaKind, trackKinds[shot.TrackID]} {
+			switch strings.ToLower(strings.TrimSpace(kind)) {
+			case "", "video", "image":
+			default:
+				return nil, fmt.Errorf("shot %d is not a primary visual; place %s in tracks", i+1, kind)
+			}
+		}
 		shotID := strings.TrimSpace(shot.ID)
 		if shotID == "" {
 			shotID = fmt.Sprintf("shot-%03d", i+1)
@@ -79,9 +92,19 @@ func (e *Engine) SubmitManifestBatch(ctx context.Context, req media.ManifestBatc
 			dur = 30
 		}
 
+		modality := media.ModalityVideo
+		if shot.Kind == "image" || shot.MediaKind == "image" {
+			modality = media.ModalityImage
+		}
 		model := strings.TrimSpace(shot.Model)
 		if model == "" {
 			model = defaultModel
+			if modality == media.ModalityImage && req.Model == "" {
+				model = e.defaultModel(modality)
+			}
+		}
+		if spec, ok := e.catalog.Resolve(model); !ok || spec.Modality != modality {
+			return nil, fmt.Errorf("shot %s requires a %s model, got %q", shotID, modality, model)
 		}
 		shotRes := strings.TrimSpace(shot.Resolution)
 		if shotRes == "" {
@@ -94,7 +117,7 @@ func (e *Engine) SubmitManifestBatch(ctx context.Context, req media.ManifestBatc
 
 		jr := media.JobRequest{
 			Model:             model,
-			Modality:          media.ModalityVideo,
+			Modality:          modality,
 			Prompt:            prompt,
 			DurationSec:       math.Round(dur*100) / 100,
 			Resolution:        shotRes,
@@ -138,6 +161,9 @@ func (e *Engine) SubmitManifestBatch(ctx context.Context, req media.ManifestBatc
 }
 
 func (e *Engine) startBatch(ctx context.Context, req media.BatchRequest, source string, sourceManifest *media.ShotManifest) (*media.Batch, error) {
+	if req.MaxCostUSD != nil && (*req.MaxCostUSD < 0 || math.IsNaN(*req.MaxCostUSD) || math.IsInf(*req.MaxCostUSD, 0)) {
+		return nil, fmt.Errorf("batch max_cost_usd must be finite and non-negative")
+	}
 	concurrency := req.Concurrency
 	if concurrency <= 0 {
 		concurrency = 4
@@ -170,9 +196,10 @@ func (e *Engine) startBatch(ctx context.Context, req media.BatchRequest, source 
 		if len(jr.FallbackModels) == 0 && len(req.FallbackModels) > 0 {
 			jr.FallbackModels = append([]string(nil), req.FallbackModels...)
 		}
-		if jr.ProjectID == "" {
-			jr.ProjectID = projectID
+		if jr.ProjectID != "" && store.NormalizeProjectID(jr.ProjectID) != projectID {
+			return nil, fmt.Errorf("batch item %s belongs to a different project", itemID)
 		}
+		jr.ProjectID = projectID
 		jr.Wait = true
 		normalizedReqs[i] = jr
 		items[i] = media.BatchItem{
@@ -212,20 +239,23 @@ func (e *Engine) startBatch(ctx context.Context, req media.BatchRequest, source 
 		"project_id":  batch.ProjectID,
 	})
 
+	// The worker exclusively owns batch after launch. HTTP serialization must
+	// never race with its first transition (including nested item slices).
+	snapshot, _ := e.store.GetBatch(batch.ID)
 	go e.runBatch(batch, normalizedReqs, whURL, whSecret, time.Now())
 
 	if req.Wait {
-		return e.WaitBatch(ctx, batch.ID)
+		return e.WaitBatch(ctx, snapshot.ID)
 	}
-	return batch, nil
+	return snapshot, nil
 }
 
 func (e *Engine) runBatch(batch *media.Batch, reqs []media.JobRequest, whURL, whSecret string, start time.Time) {
 	var (
-		mu              sync.Mutex
-		committedEstUSD float64
-		inflightMu      sync.Mutex
-		inflightKeys    = make(map[string]chan struct{})
+		mu           sync.Mutex
+		ledger       = &batchLedger{cap: batch.MaxCostUSD}
+		inflightMu   sync.Mutex
+		inflightKeys = make(map[string]chan struct{})
 	)
 
 	// Per-cacheKey singleflight ensures duplicate items inside the same concurrent batch
@@ -267,108 +297,57 @@ func (e *Engine) runBatch(batch *media.Batch, reqs []media.JobRequest, whURL, wh
 			for idx := range workCh {
 				jr := reqs[idx]
 
-				// Pre-compute cache key & price estimate for batch hard-breaker check
+				// Serialize matching batch inputs for the cache. The admission
+				// path checks real cache hits and funds each provider attempt.
 				var cacheKey string
-				var itemEst float64
 				if spec, ok := e.catalog.Resolve(jr.Model); ok {
-					jrCopy := jr
-					jrCopy.Model = spec.ID
-					if jrCopy.Modality == "" {
-						jrCopy.Modality = spec.Modality
+					jr.Model = spec.ID
+					if jr.Modality == "" {
+						jr.Modality = spec.Modality
 					}
-					if jrCopy.DurationSec <= 0 && spec.DefaultDurationSec > 0 {
-						jrCopy.DurationSec = spec.DefaultDurationSec
+					if jr.DurationSec <= 0 {
+						jr.DurationSec = spec.DefaultDurationSec
 					}
-					cacheKey = media.ComputeCacheKey(spec.Provider, jrCopy)
-					if er, err := e.catalog.Estimate(media.EstimateRequest{
-						Model:       spec.ID,
-						Modality:    spec.Modality,
-						Prompt:      jrCopy.Prompt,
-						DurationSec: jrCopy.DurationSec,
-						Resolution:  jrCopy.Resolution,
-						AspectRatio: jrCopy.AspectRatio,
-						Audio:       jrCopy.Audio,
-						Count:       jrCopy.Count,
-					}, e.registry.IsConfigured); err == nil {
-						itemEst = er.Primary.EstimatedUSD
-					}
+					jr.ModeOverride = e.effectiveMode(jr)
+					cacheKey = media.ComputeCacheKey(spec.Provider, jr)
 				}
-
 				releaseKey := acquireKey(cacheKey)
-
-				// Check whether item will hit cache (marginal cost $0.00) or consume batch USD budget
-				willHitCache := false
-				if cacheKey != "" && e.cfg.Cache.Enabled && jr.Cache != media.CacheBypass && jr.Cache != media.CacheRefresh {
-					if cached, hit := e.store.LookupCache(cacheKey); hit && e.assetsExist(cached.Assets) {
-						willHitCache = true
-					}
-				}
-
-				budgetExceeded := false
-				reservedBatchCost := 0.0
-				mu.Lock()
-				if !willHitCache && batch.MaxCostUSD != nil && *batch.MaxCostUSD >= 0 {
-					if committedEstUSD+itemEst > *batch.MaxCostUSD+1e-9 {
-						budgetExceeded = true
-						batch.BudgetTripped = true
-					} else {
-						committedEstUSD += itemEst
-						reservedBatchCost = itemEst
-					}
-				}
-				if !budgetExceeded {
-					batch.Items[idx].Status = media.StatusRunning
-				}
-				mu.Unlock()
-
-				if budgetExceeded {
-					releaseKey()
-					errMsg := fmt.Sprintf("batch max_cost_usd ($%.2f) exceeded before item %s (est $%.4f)", *batch.MaxCostUSD, batch.Items[idx].ID, itemEst)
-					mu.Lock()
-					batch.Items[idx].Status = media.StatusFailed
-					batch.Items[idx].EstimatedUSD = itemEst
-					batch.Items[idx].Error = errMsg
-					batch.Failed++
-					batch.Completed++
-					batch.UpdatedAt = time.Now().UTC()
-					_ = e.store.SaveBatch(batch)
-					mu.Unlock()
-					_ = e.store.IncrProjectCounter(batch.ProjectID, "budget_rejections", 1)
-					e.events.Publish("budget.rejected", batch.ProjectID, map[string]any{
-						"batch_id":      batch.ID,
-						"item_id":       batch.Items[idx].ID,
-						"limit_type":    "batch_max_cost_usd",
-						"estimated_usd": itemEst,
-						"limit_usd":     *batch.MaxCostUSD,
-						"message":       errMsg,
-					})
-					continue
-				}
-
-				job, err := e.submitInternal(context.Background(), jr, batch.ID)
+				hold := &batchHold{ledger: ledger}
+				job, err := e.submitInternal(context.Background(), jr, batch.ID, hold)
 				releaseKey()
+				if err != nil || (job.Status != media.StatusSucceeded && job.AcceptedAt == nil) {
+					_ = hold.replace(batch.ProjectID, 0)
+				}
 
 				mu.Lock()
 				if err != nil {
-					committedEstUSD -= reservedBatchCost
+					var exceeded *budget.ExceededError
+					if errors.As(err, &exceeded) {
+						batch.BudgetTripped = true
+						batch.Items[idx].EstimatedUSD = exceeded.EstimatedUSD
+					}
 					batch.Items[idx].Status = media.StatusFailed
-					batch.Items[idx].EstimatedUSD = itemEst
 					batch.Items[idx].Error = err.Error()
 					batch.Failed++
 					batch.Completed++
 				} else {
-					if job.CacheHit || job.Status != media.StatusSucceeded {
-						committedEstUSD -= reservedBatchCost
+					if job.ErrorCode == "budget_exceeded" {
+						batch.BudgetTripped = true
 					}
 					it := &batch.Items[idx]
 					it.JobID = job.ID
+					it.DurationSec = job.Request.DurationSec
+					it.Modality = job.Modality
 					it.Status = job.Status
 					it.Model = job.Model
 					it.Provider = job.Provider
 					it.CacheHit = job.CacheHit
 					it.FallbackUsed = job.FallbackUsed
 					it.EstimatedUSD = job.EstimatedUSD
-					it.CostUSD = job.CostUSD
+					// A previous idempotent job incurs no new batch spend.
+					if hold.amount > 0 {
+						it.CostUSD = job.CostUSD
+					}
 					it.SavedUSD = job.SavedUSD
 					it.Error = job.Error
 					it.LatencyMS = job.LatencyMS
@@ -378,7 +357,7 @@ func (e *Engine) runBatch(batch *media.Batch, reqs []media.JobRequest, whURL, wh
 						it.SHA256 = job.Assets[0].SHA256
 					}
 					batch.EstimatedUSD = round4(batch.EstimatedUSD + job.EstimatedUSD)
-					batch.CostUSD = round4(batch.CostUSD + job.CostUSD)
+					batch.CostUSD = round4(batch.CostUSD + it.CostUSD)
 					batch.SavedUSD = round4(batch.SavedUSD + job.SavedUSD)
 					if job.CacheHit {
 						batch.Cached++
@@ -391,7 +370,7 @@ func (e *Engine) runBatch(batch *media.Batch, reqs []media.JobRequest, whURL, wh
 					batch.Completed++
 				}
 				batch.UpdatedAt = time.Now().UTC()
-				_ = e.store.SaveBatch(batch)
+				_ = e.store.SaveBatchProgress(batch, idx)
 				snap := map[string]any{
 					"id":        batch.ID,
 					"completed": batch.Completed,
@@ -489,6 +468,9 @@ func (e *Engine) broadcastBatchDone(batch *media.Batch) {
 func buildResolvedManifest(batch *media.Batch) *media.ShotManifest {
 	if batch.SourceManifest != nil {
 		res := cloneShotManifest(batch.SourceManifest)
+		if res.Source == nil && res.SourceTool != "" {
+			res.Source = res.SourceTool
+		}
 		res.GeneratedAt = time.Now().UTC().Format(time.RFC3339)
 		if res.Metadata == nil {
 			res.Metadata = map[string]any{}
@@ -508,11 +490,22 @@ func buildResolvedManifest(batch *media.Batch) *media.ShotManifest {
 				break
 			}
 			it := batch.Items[i]
-			if it.AssetURL != "" {
-				res.Shots[i].SourceURI = it.AssetURL
+			sh := &res.Shots[i]
+			if sh.Metadata == nil {
+				sh.Metadata = map[string]any{}
 			}
-			if res.Shots[i].Metadata == nil {
-				res.Shots[i].Metadata = map[string]any{}
+			if it.AssetURL != "" {
+				// A generated clip starts at zero. Keeping the old source
+				// trim would make the new URI point beyond the new clip.
+				sh.Metadata["muxgate_original_source"] = map[string]any{"uri": sh.SourceURI, "in_s": sh.SourceInS, "out_s": sh.SourceOutS, "speed": sh.Speed}
+				sh.SourceURI = it.AssetURL
+				sh.SourceInS = 0
+				sh.SourceOutS = it.DurationSec
+				sh.Speed = 1
+				if span := sh.TimelineOutS - sh.TimelineInS; span > 0 && it.DurationSec > 0 {
+					sh.Speed = it.DurationSec / span
+				}
+				sh.Kind = string(it.Modality)
 			}
 			res.Shots[i].Metadata["muxgate_job_id"] = it.JobID
 			res.Shots[i].Metadata["muxgate_asset_id"] = it.AssetID
@@ -527,7 +520,13 @@ func buildResolvedManifest(batch *media.Batch) *media.ShotManifest {
 	shots := make([]media.ShotManifestShot, 0, len(batch.Items))
 	cursor := 0.0
 	for _, it := range batch.Items {
-		dur := 5.0
+		if it.Modality == media.ModalityAudio || it.AssetURL == "" {
+			continue
+		}
+		dur := it.DurationSec
+		if dur <= 0 {
+			dur = 5
+		}
 		title := it.Title
 		if title == "" {
 			title = it.ID
@@ -535,6 +534,8 @@ func buildResolvedManifest(batch *media.Batch) *media.ShotManifest {
 		cut := "cut"
 		shots = append(shots, media.ShotManifestShot{
 			ID:            it.ID,
+			Kind:          string(it.Modality),
+			TrackID:       "v1",
 			Title:         title,
 			SourceURI:     it.AssetURL,
 			SourceInS:     0,
@@ -557,6 +558,7 @@ func buildResolvedManifest(batch *media.Batch) *media.ShotManifest {
 	return &media.ShotManifest{
 		SchemaVersion: "1.0",
 		SourceTool:    "muxgate",
+		Source:        "muxgate",
 		GeneratedAt:   time.Now().UTC().Format(time.RFC3339),
 		ProjectID:     batch.ProjectID,
 		Title:         batch.Name,

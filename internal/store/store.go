@@ -2,8 +2,11 @@ package store
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -50,7 +53,26 @@ type Counters struct {
 	FallbackRecoveries int64 `json:"fallback_recoveries"`
 }
 
+type idempotencyKey struct{ project, key string }
+
+var ErrDuplicateKey = errors.New("idempotency key already reserved in this project")
+
+type batchProgress struct {
+	ID            string          `json:"id"`
+	Item          media.BatchItem `json:"item"`
+	Completed     int             `json:"completed"`
+	Succeeded     int             `json:"succeeded"`
+	Failed        int             `json:"failed"`
+	Cached        int             `json:"cached"`
+	BudgetTripped bool            `json:"budget_tripped"`
+	EstimatedUSD  float64         `json:"estimated_usd"`
+	CostUSD       float64         `json:"cost_usd"`
+	SavedUSD      float64         `json:"saved_usd"`
+	UpdatedAt     time.Time       `json:"updated_at"`
+}
+
 type walRecord struct {
+	Progress    *batchProgress         `json:"progress,omitempty"`
 	Type        string                 `json:"type"` // "job" | "asset" | "asset_delete" | "spend" | "cache" | "counter" | "project" | "batch" | "webhook"
 	Job         *media.Job             `json:"job,omitempty"`
 	Asset       *media.Asset           `json:"asset,omitempty"`
@@ -82,7 +104,7 @@ type Store struct {
 	jobs            map[string]*media.Job
 	jobOrder        []string
 	cacheIndex      map[string]string // cacheKey -> succeeded jobID
-	idempIndex      map[string]string // idempotencyKey -> jobID
+	idempIndex      map[idempotencyKey]string
 	assets          map[string]*media.Asset
 	projects        map[string]*media.Project
 	projectOrder    []string
@@ -90,7 +112,7 @@ type Store struct {
 	batchOrder      []string
 	webhooks        map[string]*media.WebhookDelivery
 	webhookOrder    []string
-	ledger          []SpendEntry
+	totals          map[string]*spendTotals
 	counters        Counters
 	projectCounters map[string]*Counters
 	nowFunc         func() time.Time
@@ -106,12 +128,13 @@ func Open(dir string) (*Store, error) {
 		walPath:         filepath.Join(dir, "state.wal.jsonl"),
 		jobs:            make(map[string]*media.Job),
 		cacheIndex:      make(map[string]string),
-		idempIndex:      make(map[string]string),
+		idempIndex:      make(map[idempotencyKey]string),
 		assets:          make(map[string]*media.Asset),
 		projects:        make(map[string]*media.Project),
 		batches:         make(map[string]*media.Batch),
 		webhooks:        make(map[string]*media.WebhookDelivery),
 		projectCounters: make(map[string]*Counters),
+		totals:          make(map[string]*spendTotals),
 		nowFunc:         time.Now,
 	}
 	if err := s.replayWAL(); err != nil {
@@ -121,7 +144,7 @@ func Open(dir string) (*Store, error) {
 }
 
 func (s *Store) replayWAL() error {
-	f, err := os.Open(s.walPath)
+	f, err := os.OpenFile(s.walPath, os.O_RDWR, 0)
 	if os.IsNotExist(err) {
 		return nil
 	}
@@ -130,25 +153,41 @@ func (s *Store) replayWAL() error {
 	}
 	defer f.Close()
 
-	scanner := bufio.NewScanner(f)
-	scanner.Buffer(make([]byte, 0, 64*1024), 32*1024*1024)
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" {
-			continue
+	// Each committed record ends with a newline. Remove only a torn last
+	// write before appending again. A damaged complete entry must not silently
+	// drop an idempotency key or a charge.
+	reader := bufio.NewReader(f)
+	var offset int64
+	for {
+		line, err := reader.ReadBytes('\n')
+		if err == io.EOF {
+			if len(line) != 0 {
+				if err := f.Truncate(offset); err != nil {
+					return fmt.Errorf("truncate torn WAL: %w", err)
+				}
+				return f.Sync()
+			}
+			return nil
 		}
-		var rec walRecord
-		if err := json.Unmarshal([]byte(line), &rec); err != nil {
-			// Ignore partially flushed trailing line on abrupt crash
-			continue
+		if err != nil {
+			return err
 		}
-		s.applyRecordLocked(rec)
+		if len(bytes.TrimSpace(line)) > 0 {
+			var rec walRecord
+			if err := json.Unmarshal(line, &rec); err != nil {
+				return fmt.Errorf("invalid WAL record at byte %d: %w", offset, err)
+			}
+			s.applyRecordLocked(rec)
+		}
+		offset += int64(len(line))
 	}
-	return scanner.Err()
 }
 
 func (s *Store) applyRecordLocked(rec walRecord) {
 	switch rec.Type {
+	case "accepted":
+		s.applyRecordLocked(walRecord{Type: "job", Job: rec.Job})
+		s.applyRecordLocked(walRecord{Type: "spend", Spend: rec.Spend})
 	case "job":
 		if rec.Job == nil {
 			return
@@ -157,10 +196,12 @@ func (s *Store) applyRecordLocked(rec walRecord) {
 		cp.ProjectID = NormalizeProjectID(cp.ProjectID)
 		if _, exists := s.jobs[cp.ID]; !exists {
 			s.jobOrder = append(s.jobOrder, cp.ID)
+			s.totalsLocked(cp.ProjectID).jobs++
+			s.totalsLocked("").jobs++
 		}
 		s.jobs[cp.ID] = cp
 		if cp.IdempotencyKey != "" {
-			s.idempIndex[cp.IdempotencyKey] = cp.ID
+			s.idempIndex[idempotencyKey{cp.ProjectID, cp.IdempotencyKey}] = cp.ID
 		}
 		for i := range cp.Assets {
 			a := cp.Assets[i]
@@ -194,7 +235,8 @@ func (s *Store) applyRecordLocked(rec walRecord) {
 		if rec.Spend != nil {
 			cp := *rec.Spend
 			cp.ProjectID = NormalizeProjectID(cp.ProjectID)
-			s.ledger = append(s.ledger, cp)
+			s.totalsLocked(cp.ProjectID).record(cp)
+			s.totalsLocked("").record(cp)
 		}
 	case "counter":
 		if rec.Counter != nil {
@@ -216,6 +258,15 @@ func (s *Store) applyRecordLocked(rec walRecord) {
 			s.projectOrder = append(s.projectOrder, cp.ID)
 		}
 		s.projects[cp.ID] = &cp
+	case "batch_progress":
+		if p := rec.Progress; p != nil {
+			if b := s.batches[p.ID]; b != nil && p.Item.Index >= 0 && p.Item.Index < len(b.Items) {
+				b.Items[p.Item.Index] = p.Item
+				b.Completed, b.Succeeded, b.Failed, b.Cached = p.Completed, p.Succeeded, p.Failed, p.Cached
+				b.EstimatedUSD, b.CostUSD, b.SavedUSD = p.EstimatedUSD, p.CostUSD, p.SavedUSD
+				b.BudgetTripped, b.UpdatedAt = p.BudgetTripped, p.UpdatedAt
+			}
+		}
 	case "batch":
 		if rec.Batch == nil || rec.Batch.ID == "" {
 			return
@@ -274,11 +325,33 @@ func (s *Store) appendWALLocked(rec walRecord) error {
 
 // SaveJob persists a job creation or state transition.
 func (s *Store) SaveJob(job *media.Job) error {
+	return s.saveJob(job, nil)
+}
+
+// AcceptJob records provider acceptance and the matching conservative charge
+// in one fsynced WAL entry. A restart can observe both facts or neither.
+func (s *Store) AcceptJob(job *media.Job, entry SpendEntry) error {
+	return s.saveJob(job, &entry)
+}
+
+func (s *Store) saveJob(job *media.Job, entry *SpendEntry) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	cp := cloneJob(job)
 	cp.ProjectID = NormalizeProjectID(cp.ProjectID)
+	if cp.IdempotencyKey != "" {
+		if owner, ok := s.idempIndex[idempotencyKey{cp.ProjectID, cp.IdempotencyKey}]; ok && owner != cp.ID {
+			return ErrDuplicateKey
+		}
+	}
 	rec := walRecord{Type: "job", Job: cp}
+	if entry != nil {
+		if prev := s.jobs[cp.ID]; prev != nil && prev.AcceptedAt != nil {
+			return fmt.Errorf("job %s already accepted", cp.ID)
+		}
+		rec.Type = "accepted"
+		rec.Spend = entry
+	}
 	if err := s.appendWALLocked(rec); err != nil {
 		return err
 	}
@@ -299,12 +372,16 @@ func (s *Store) GetJob(id string) (*media.Job, bool) {
 
 // GetJobByIdempotencyKey finds an existing job for an idempotency key.
 func (s *Store) GetJobByIdempotencyKey(key string) (*media.Job, bool) {
+	return s.GetProjectJobByIdempotencyKey(DefaultProjectID, key)
+}
+
+func (s *Store) GetProjectJobByIdempotencyKey(projectID, key string) (*media.Job, bool) {
 	if strings.TrimSpace(key) == "" {
 		return nil, false
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	id, ok := s.idempIndex[key]
+	id, ok := s.idempIndex[idempotencyKey{NormalizeProjectID(projectID), key}]
 	if !ok {
 		return nil, false
 	}
@@ -313,6 +390,19 @@ func (s *Store) GetJobByIdempotencyKey(key string) (*media.Job, bool) {
 		return nil, false
 	}
 	return cloneJob(j), true
+}
+
+// PendingJobs returns nonterminal records for startup reconciliation.
+func (s *Store) PendingJobs() []*media.Job {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var pending []*media.Job
+	for _, j := range s.jobs {
+		if !j.Status.IsTerminal() {
+			pending = append(pending, cloneJob(j))
+		}
+	}
+	return pending
 }
 
 // ListJobs returns jobs ordered newest-first, optionally filtered by status or modality.
@@ -522,6 +612,23 @@ func (s *Store) ListProjects() []*media.Project {
 	return out
 }
 
+// SaveBatchProgress logs one changed item instead of copying the complete
+// item array and source manifest after every worker completion.
+func (s *Store) SaveBatchProgress(b *media.Batch, index int) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p := &batchProgress{
+		ID: b.ID, Item: b.Items[index], Completed: b.Completed, Succeeded: b.Succeeded, Failed: b.Failed, Cached: b.Cached,
+		BudgetTripped: b.BudgetTripped, EstimatedUSD: b.EstimatedUSD, CostUSD: b.CostUSD, SavedUSD: b.SavedUSD, UpdatedAt: b.UpdatedAt,
+	}
+	rec := walRecord{Type: "batch_progress", Progress: p}
+	if err := s.appendWALLocked(rec); err != nil {
+		return err
+	}
+	s.applyRecordLocked(rec)
+	return nil
+}
+
 // SaveBatch persists a batch state transition.
 func (s *Store) SaveBatch(b *media.Batch) error {
 	s.mu.Lock()
@@ -654,6 +761,37 @@ func (s *Store) IncrProjectCounter(projectID, name string, delta int64) error {
 	return nil
 }
 
+// Rebuilt from the WAL on startup. One bucket per UTC period keeps
+// preflight independent of the number of historical jobs.
+type spendTotals struct {
+	days, months map[int]float64
+	total, saved float64
+	jobs         int64
+}
+
+func (s *Store) totalsLocked(projectID string) *spendTotals {
+	t := s.totals[projectID]
+	if t == nil {
+		t = &spendTotals{days: make(map[int]float64), months: make(map[int]float64)}
+		s.totals[projectID] = t
+	}
+	return t
+}
+
+func period(ts time.Time) (day, month int) {
+	y, m, d := ts.UTC().Date()
+	month = y*100 + int(m)
+	return month*100 + d, month
+}
+
+func (t *spendTotals) record(e SpendEntry) {
+	day, month := period(e.Timestamp)
+	t.days[day] += e.CostUSD
+	t.months[month] += e.CostUSD
+	t.total += e.CostUSD
+	t.saved += e.SavedUSD
+}
+
 // SpendSummary returns aggregated spend & savings numbers as of now.
 type SpendSummary struct {
 	DailySpentUSD   float64
@@ -673,34 +811,11 @@ func (s *Store) SpendSummaryForProject(projectID string) SpendSummary {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	pf := strings.TrimSpace(projectID)
-	now := s.nowFunc().UTC()
-	y, m, d := now.Date()
+	day, month := period(s.nowFunc())
 	var daily, monthly, total, saved float64
-	for _, e := range s.ledger {
-		if pf != "" && NormalizeProjectID(e.ProjectID) != pf {
-			continue
-		}
-		ts := e.Timestamp.UTC()
-		ey, em, ed := ts.Date()
-		total += e.CostUSD
-		saved += e.SavedUSD
-		if ey == y && em == m {
-			monthly += e.CostUSD
-			if ed == d {
-				daily += e.CostUSD
-			}
-		}
-	}
-
 	var totalJobs int64
-	if pf == "" {
-		totalJobs = int64(len(s.jobs))
-	} else {
-		for _, j := range s.jobs {
-			if NormalizeProjectID(j.ProjectID) == pf {
-				totalJobs++
-			}
-		}
+	if t := s.totals[pf]; t != nil {
+		daily, monthly, total, saved, totalJobs = t.days[day], t.months[month], t.total, t.saved, t.jobs
 	}
 
 	var counters Counters
@@ -888,6 +1003,28 @@ func cloneJob(j *media.Job) *media.Job {
 		return nil
 	}
 	cp := *j
+	if j.CompletedAt != nil {
+		t := *j.CompletedAt
+		cp.CompletedAt = &t
+	}
+	if j.AcceptedAt != nil {
+		t := *j.AcceptedAt
+		cp.AcceptedAt = &t
+	}
+	if j.Request.MaxCostUSD != nil {
+		n := *j.Request.MaxCostUSD
+		cp.Request.MaxCostUSD = &n
+	}
+	if j.Request.Seed != nil {
+		n := *j.Request.Seed
+		cp.Request.Seed = &n
+	}
+	if j.Request.ExtraParams != nil {
+		if data, err := json.Marshal(j.Request.ExtraParams); err == nil {
+			cp.Request.ExtraParams = nil
+			_ = json.Unmarshal(data, &cp.Request.ExtraParams)
+		}
+	}
 	if j.Assets != nil {
 		cp.Assets = make([]media.Asset, len(j.Assets))
 		copy(cp.Assets, j.Assets)

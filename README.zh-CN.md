@@ -12,7 +12,7 @@
   <a href="https://github.com/xixihhhh/muxgate/releases/latest"><img src="https://img.shields.io/github/v/release/xixihhhh/muxgate?style=flat-square&color=F97316" alt="Release" /></a>
   <a href="https://github.com/xixihhhh/muxgate/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/xixihhhh/muxgate/ci.yml?branch=main&style=flat-square&label=CI" alt="CI" /></a>
   <img src="https://img.shields.io/badge/Go-1.24%2B-18181B?style=flat-square&logo=go&logoColor=white" alt="Go 1.24+" />
-  <img src="https://img.shields.io/badge/Docker-%3C10MB%20scratch-18181B?style=flat-square&logo=docker&logoColor=white" alt="Docker scratch" />
+  <img src="https://img.shields.io/badge/Docker-%3C20MB%20scratch-18181B?style=flat-square&logo=docker&logoColor=white" alt="Docker scratch" />
   <img src="https://img.shields.io/badge/MCP-10%20Guarded%20Tools-18181B?style=flat-square" alt="Built-in MCP" />
   <img src="https://img.shields.io/badge/OpenAPI-3.1-18181B?style=flat-square" alt="OpenAPI 3.1" />
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-10B981?style=flat-square" alt="MIT License" /></a>
@@ -46,16 +46,24 @@
 4. **开发与 CI 测试疯狂烧真钱**：没有离线 VCR 录播与零成本合成视频/图片/音频 `dry-run` 模式，跑一次端到端测试就烧掉几美元。
 5. **Agent 死循环与多项目失控账单**：自主 Coding Agent 一旦进入重试循环，十几分钟就能刷爆 API 额度。
 
-**MuxGate v0.3.0 用一个 ~8.2 MB 的纯 Go 静态二进制（`CGO_ENABLED=0`，`<20MB` scratch Docker 镜像，零外部数据库，零 Node/Python 依赖）彻底解决以上全部问题。**
+**MuxGate v0.4.0 用一个纯 Go 静态二进制（`CGO_ENABLED=0`，`<20MB` scratch Docker 镜像，零外部数据库，零 Node/Python 依赖）提供本地媒体网关。**
 
 <p align="center">
-  <img src="./docs/assets/demo.gif" alt="MuxGate v0.3.0 四标签广电级控制台真实交互录屏：Jobs & Live SSE 缓存省钱、Batch & Manifest 批量渲染、Asset Vault 与 Telemetry/Webhooks" width="100%" />
+  <img src="./docs/assets/demo.gif" alt="MuxGate 四标签广电级控制台真实交互录屏：Jobs & Live SSE 缓存省钱、Batch & Manifest 批量渲染、Asset Vault 与 Telemetry/Webhooks" width="100%" />
 </p>
 <p align="center"><sub><code>muxgate serve --mode dry-run</code> 四标签实时交互录屏：Jobs &amp; Live SSE（<code>$saved</code> 缓存命中）→ Batch &amp; Manifest 实时执行 <code>shot-manifest.json</code> → Asset Vault 资产库 → Telemetry &amp; HMAC Webhooks。（<a href="./docs/assets/dashboard.png">静态高清截图</a>）</sub></p>
 
 ---
 
-## v0.3.0 核心升级
+## v0.4.0 的重试、预算和恢复边界
+
+- 每笔订单使用独立的 `Idempotency-Key`。同项目同参数的并发重试会拿到同一个任务，换参数复用同键返回 409。
+- 每次提交以及切换备用模型前，都会检查请求、批次、项目和全局预算。超限返回 402 或 429，部分成功的批次在明细中标出失败项及 `budget_tripped`。
+- 供应商受理后，网关先把远端任务 ID 和目录估价一同写入日志。轮询或下载失败不会再下单。估算费用可能与供应商最终账单有差异，重试前请先核对原任务。
+- 每个数据目录只运行一个写入进程。重启时中断的任务会标记为待核对，提交过程中崩溃且无法确认供应商是否受理时，按估价计入预算。
+- 文件上限为 32 MiB，超限返回 413。真实、模拟和 VCR 缓存按项目与模式隔离。缓存键升级后旧录像文件名不匹配，离线回放前请显式准备新样本。
+
+### v0.3.0 已有能力
 
 - **一行 `baseURL` 无缝替换的 OpenAI 兼容图像代理（`POST /v1/images/generations`）**：官方 **OpenAI SDK（TS / Python）**、**LangChain**、**Vercel AI SDK** 只需改一行 `baseURL`，即可自动接入 MuxGate 的 **SHA-256 去重缓存**、**Asset Vault 永久镜像**、**多项目硬预算熔断**与 **Prometheus `/metrics`**。
 - **完整兼容 OpenAI Images 规范**：支持 `model`（`gpt-image-1`、`dall-e-3`、`dall-e-2`、`fal-flux-pro`、`wan-image-2.5`、`mock-image` 等）、`prompt`、`size`（`1024x1024`/`1792x1024`/`1024x1792`/`512x512`/`auto` 自动解析宽高与宽高比）、`n`（`1..10` 多图生成，按索引确定性落盘至 Vault）、`response_format`（`url` | `b64_json`，两者共享同一份 SHA-256 缓存）、`quality`、`style`、`user`（项目配额兜底），响应头返回 `X-MuxGate-Cache: HIT|MISS`、`X-MuxGate-Job-Id`、`X-MuxGate-Cost-USD`、`X-MuxGate-Saved-USD`。
@@ -144,11 +152,13 @@ scoop install xixihhhh/muxgate
 muxgate serve --mode dry-run
 
 # 方式三：Go 安装（Go 1.24+）
-go install github.com/xixihhhh/muxgate/cmd/muxgate@latest
+go install github.com/xixihhhh/muxgate/cmd/muxgate@v0.4.0
 muxgate serve --mode dry-run
 
-# 方式四：Docker（<10MB scratch 镜像）
-docker run --rm -p 8787:8787 -e MUXGATE_MODE=dry-run ghcr.io/xixihhhh/muxgate:latest
+# 方式四：Docker Compose 本地源码构建
+git clone --branch v0.4.0 https://github.com/xixihhhh/muxgate.git
+cd muxgate
+docker compose up --build
 ```
 
 浏览器打开 **`http://127.0.0.1:8787/`** 即可体验 4 标签广电级控制台（OpenAPI 3.1 位于 `/openapi.yaml`）。

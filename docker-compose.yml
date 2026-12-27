@@ -1,11 +1,10 @@
 services:
   muxgate:
     build: .
-    image: ghcr.io/xixihhhh/muxgate:latest
     container_name: muxgate
     restart: unless-stopped
     ports:
-      - "8787:8787"
+      - "127.0.0.1:8787:8787"
     environment:
       MUXGATE_ADDR: "0.0.0.0:8787"
       MUXGATE_DATA_DIR: "/data"

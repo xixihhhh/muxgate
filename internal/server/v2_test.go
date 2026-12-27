@@ -28,6 +28,12 @@ import (
 
 func newTestServerWithConfig(t *testing.T, mode media.Mode, mutate func(*config.Config)) (*httptest.Server, *engine.Engine) {
 	t.Helper()
+	eng := newHTTPTestEngine(t, mode, mutate)
+	return httptest.NewServer(New(eng).Handler()), eng
+}
+
+func newHTTPTestEngine(t *testing.T, mode media.Mode, mutate func(*config.Config)) *engine.Engine {
+	t.Helper()
 	dir := t.TempDir()
 	cfg := config.Default()
 	cfg.Mode = mode
@@ -43,8 +49,7 @@ func newTestServerWithConfig(t *testing.T, mode media.Mode, mutate func(*config.
 	v, _ := vault.New(cfg.Storage.AssetsDir, "", cfg.Storage.S3)
 	rec, _ := vcr.NewRecorder(cfg.VCR.Dir, true)
 	reg := provider.NewRegistry(cfg, nil)
-	eng := engine.New(cfg, cat, st, v, rec, reg)
-	return httptest.NewServer(New(eng).Handler()), eng
+	return engine.New(cfg, cat, st, v, rec, reg)
 }
 
 func TestOpenAPISpecServedAndInSync(t *testing.T) {

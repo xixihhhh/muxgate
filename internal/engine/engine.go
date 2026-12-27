@@ -3,10 +3,13 @@ package engine
 import (
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -41,6 +44,8 @@ type Engine struct {
 	httpClient *http.Client
 
 	mu           sync.Mutex
+	admissions   map[admissionKey]chan struct{}
+	recoveryErr  error
 	cancels      map[string]context.CancelFunc
 	waiters      map[string][]chan *media.Job
 	batchWaiters map[string][]chan *media.Batch
@@ -56,7 +61,8 @@ func New(cfg *config.Config, cat *catalog.Catalog, st *store.Store, v *vault.Vau
 	}
 	hub := events.NewHub()
 	disp := webhook.NewDispatcher(cfg.Webhook, st, hub)
-	return &Engine{
+	e := &Engine{
+		admissions:   make(map[admissionKey]chan struct{}),
 		cfg:          cfg,
 		catalog:      cat,
 		store:        st,
@@ -72,17 +78,19 @@ func New(cfg *config.Config, cat *catalog.Catalog, st *store.Store, v *vault.Vau
 		batchWaiters: make(map[string][]chan *media.Batch),
 		sem:          make(chan struct{}, workers),
 	}
+	e.recoveryErr = e.recoverInterrupted()
+	return e
 }
 
-func (e *Engine) Config() *config.Config         { return e.cfg }
-func (e *Engine) Catalog() *catalog.Catalog      { return e.catalog }
-func (e *Engine) Store() *store.Store            { return e.store }
-func (e *Engine) Vault() *vault.Vault            { return e.vault }
-func (e *Engine) Budget() *budget.Guard          { return e.budget }
-func (e *Engine) VCR() *vcr.Recorder             { return e.vcr }
-func (e *Engine) Registry() *provider.Registry   { return e.registry }
-func (e *Engine) Events() *events.Hub            { return e.events }
-func (e *Engine) Webhooks() *webhook.Dispatcher  { return e.webhooks }
+func (e *Engine) Config() *config.Config        { return e.cfg }
+func (e *Engine) Catalog() *catalog.Catalog     { return e.catalog }
+func (e *Engine) Store() *store.Store           { return e.store }
+func (e *Engine) Vault() *vault.Vault           { return e.vault }
+func (e *Engine) Budget() *budget.Guard         { return e.budget }
+func (e *Engine) VCR() *vcr.Recorder            { return e.vcr }
+func (e *Engine) Registry() *provider.Registry  { return e.registry }
+func (e *Engine) Events() *events.Hub           { return e.events }
+func (e *Engine) Webhooks() *webhook.Dispatcher { return e.webhooks }
 
 // Estimate runs a pre-flight cost estimate against the declarative pricing catalog.
 func (e *Engine) Estimate(req media.EstimateRequest) (*media.EstimateResponse, error) {
@@ -241,10 +249,16 @@ func (e *Engine) ProviderStats() []media.ProviderStats {
 
 // Submit creates and schedules (or immediately satisfies via cache/dry-run/vcr) a media job.
 func (e *Engine) Submit(ctx context.Context, req media.JobRequest) (*media.Job, error) {
-	return e.submitInternal(ctx, req, "")
+	return e.submitInternal(ctx, req, "", nil)
 }
 
-func (e *Engine) submitInternal(ctx context.Context, req media.JobRequest, batchID string) (*media.Job, error) {
+func (e *Engine) submitInternal(ctx context.Context, req media.JobRequest, batchID string, hold *batchHold) (*media.Job, error) {
+	if e.recoveryErr != nil {
+		return nil, fmt.Errorf("reconcile interrupted jobs: %w", e.recoveryErr)
+	}
+	if req.MaxCostUSD != nil && (*req.MaxCostUSD < 0 || math.IsNaN(*req.MaxCostUSD) || math.IsInf(*req.MaxCostUSD, 0)) {
+		return nil, fmt.Errorf("max_cost_usd must be finite and non-negative")
+	}
 	start := time.Now()
 	if strings.TrimSpace(req.Prompt) == "" {
 		return nil, fmt.Errorf("prompt is required")
@@ -269,16 +283,38 @@ func (e *Engine) submitInternal(ctx context.Context, req media.JobRequest, batch
 	projectID := store.NormalizeProjectID(req.ProjectID)
 	req.ProjectID = projectID
 
-	// 1. Idempotency-Key lookup
+	mode := e.effectiveMode(req)
+	switch mode {
+	case media.ModeDryRun, media.ModeLive, media.ModeVCR:
+	default:
+		return nil, fmt.Errorf("invalid mode %q", mode)
+	}
+	req.ModeOverride = mode
+	req.IdempotencyKey = strings.TrimSpace(req.IdempotencyKey)
+	cacheKey := media.ComputeCacheKey(spec.Provider, req)
+	var release func()
 	if req.IdempotencyKey != "" {
-		if existing, found := e.store.GetJobByIdempotencyKey(req.IdempotencyKey); found {
+		var err error
+		release, err = e.enter(ctx, admissionKey{projectID, req.IdempotencyKey})
+		if err != nil {
+			return nil, err
+		}
+		defer release()
+		if existing, found := e.store.GetProjectJobByIdempotencyKey(projectID, req.IdempotencyKey); found {
+			// Recompute from the original request so keys from pre-v0.4 WALs
+			// still work after the mode/project cache namespace migration.
+			previous := existing.Request
+			previous.ProjectID = existing.ProjectID
+			previous.ModeOverride = existing.Mode
+			if cacheKey != media.ComputeCacheKey(spec.Provider, previous) {
+				return nil, ErrIdempotencyConflict
+			}
+			release()
+			if req.Wait && !existing.Status.IsTerminal() {
+				return e.WaitJob(ctx, existing.ID)
+			}
 			return existing, nil
 		}
-	}
-
-	mode := e.cfg.Mode
-	if req.ModeOverride != "" {
-		mode = req.ModeOverride
 	}
 
 	estResp, err := e.catalog.Estimate(media.EstimateRequest{
@@ -295,7 +331,6 @@ func (e *Engine) submitInternal(ctx context.Context, req media.JobRequest, batch
 		return nil, err
 	}
 	estimatedUSD := estResp.Primary.EstimatedUSD
-	cacheKey := media.ComputeCacheKey(spec.Provider, req)
 
 	// 2. Content-Addressed Deduplication Cache check
 	if e.cfg.Cache.Enabled && req.Cache != media.CacheBypass && req.Cache != media.CacheRefresh {
@@ -348,13 +383,18 @@ func (e *Engine) submitInternal(ctx context.Context, req media.JobRequest, batch
 				return job, nil
 			}
 		}
-		if req.Cache == media.CacheOnly {
-			return nil, ErrCacheMissOnly
-		}
+	}
+	if req.Cache == media.CacheOnly {
+		return nil, ErrCacheMissOnly
 	}
 
 	// 3. Dry-Run fast path: $0.00 live spend, deterministic valid artifact, project/global/request budget caps still enforced
 	if mode == media.ModeDryRun {
+		if err := hold.replace(projectID, estimatedUSD); err != nil {
+			_ = e.store.IncrProjectCounter(projectID, "budget_rejections", 1)
+			e.events.Publish("budget.rejected", projectID, err)
+			return nil, err
+		}
 		if err := e.budget.CheckForProject(projectID, estimatedUSD, req.MaxCostUSD); err != nil {
 			var be *budget.ExceededError
 			if errors.As(err, &be) {
@@ -381,7 +421,7 @@ func (e *Engine) submitInternal(ctx context.Context, req media.JobRequest, batch
 
 	// 5. Hard USD Budget Circuit Breaker pre-flight reservation (before calling any paid vendor!)
 	jobID := newJobID()
-	res, err := e.budget.ReserveForProject(jobID, projectID, estimatedUSD, req.MaxCostUSD)
+	res, err := e.fundCandidate(jobID, projectID, estimatedUSD, req.MaxCostUSD, hold)
 	if err != nil {
 		var be *budget.ExceededError
 		if errors.As(err, &be) {
@@ -417,14 +457,16 @@ func (e *Engine) submitInternal(ctx context.Context, req media.JobRequest, batch
 		e.budget.Release(res)
 		return nil, err
 	}
-	e.events.Publish("job.created", projectID, job)
-
 	runCtx, cancel := context.WithTimeout(context.Background(), e.cfg.JobTimeoutDuration())
 	e.mu.Lock()
 	e.cancels[jobID] = cancel
 	e.mu.Unlock()
+	e.events.Publish("job.created", projectID, job)
 
-	go e.runAsyncJob(runCtx, cancel, job, spec, res, mode, whURL, whSecret, start)
+	go e.runAsyncJob(runCtx, cancel, job, spec, res, mode, whURL, whSecret, start, hold)
+	if release != nil {
+		release()
+	}
 
 	if req.Wait {
 		return e.WaitJob(ctx, jobID)
@@ -432,7 +474,7 @@ func (e *Engine) submitInternal(ctx context.Context, req media.JobRequest, batch
 	if snap, ok := e.store.GetJob(jobID); ok {
 		return snap, nil
 	}
-	return job, nil
+	return nil, fmt.Errorf("missing durable job %s", jobID)
 }
 
 func (e *Engine) executeDryRun(ctx context.Context, spec catalog.ModelSpec, req media.JobRequest, projectID, batchID, cacheKey string, estimatedUSD float64, start time.Time) (*media.Job, error) {
@@ -518,7 +560,21 @@ func (e *Engine) executeVCRReplay(ctx context.Context, spec catalog.ModelSpec, r
 		return nil, err
 	}
 	asset.ProjectID = projectID
-	_ = e.store.SaveAsset(asset)
+	if err := e.store.SaveAsset(asset); err != nil {
+		return nil, err
+	}
+	assets := []media.Asset{asset}
+	for _, extra := range cassette.Additional {
+		a, err := e.vault.StoreBytes(ctx, extra.Data, spec.Modality, extra.ContentType, extra.Extension, extra.SourceURL, cassette.Provider, cassette.Model, req.Prompt)
+		if err != nil {
+			return nil, err
+		}
+		a.ProjectID = projectID
+		if err := e.store.SaveAsset(a); err != nil {
+			return nil, err
+		}
+		assets = append(assets, a)
+	}
 
 	now := time.Now().UTC()
 	whURL, whSecret := e.resolveWebhook(req.WebhookURL, req.WebhookSecret, projectID)
@@ -541,7 +597,7 @@ func (e *Engine) executeVCRReplay(ctx context.Context, spec catalog.ModelSpec, r
 		EstimatedUSD:   estimatedUSD,
 		CostUSD:        0,
 		SavedUSD:       estimatedUSD,
-		Assets:         []media.Asset{asset},
+		Assets:         assets,
 		Attempts: []media.Attempt{{
 			Provider:     cassette.Provider,
 			Model:        cassette.Model,
@@ -578,7 +634,7 @@ func (e *Engine) executeVCRReplay(ctx context.Context, spec catalog.ModelSpec, r
 	return job, nil
 }
 
-func (e *Engine) runAsyncJob(ctx context.Context, cancel context.CancelFunc, job *media.Job, primary catalog.ModelSpec, initialRes *budget.Reservation, mode media.Mode, whURL, whSecret string, start time.Time) {
+func (e *Engine) runAsyncJob(ctx context.Context, cancel context.CancelFunc, job *media.Job, primary catalog.ModelSpec, initialRes *budget.Reservation, mode media.Mode, whURL, whSecret string, start time.Time, hold *batchHold) {
 	defer cancel()
 	defer func() {
 		e.mu.Lock()
@@ -601,6 +657,11 @@ func (e *Engine) runAsyncJob(ctx context.Context, cancel context.CancelFunc, job
 
 	var lastErr error
 	for idx, cand := range candidates {
+		if ctx.Err() != nil {
+			e.budget.Release(activeRes)
+			e.finishCancelled(job, start)
+			return
+		}
 		attemptStart := time.Now()
 		// Re-estimate and adjust reservation if trying a fallback model
 		candEst := job.EstimatedUSD
@@ -616,9 +677,11 @@ func (e *Engine) runAsyncJob(ctx context.Context, cancel context.CancelFunc, job
 				Count:       job.Request.Count,
 			}, e.registry.IsConfigured); err == nil {
 				candEst = er.Primary.EstimatedUSD
+			} else {
+				lastErr = err
+				continue
 			}
-			e.budget.Release(activeRes)
-			nextRes, err := e.budget.ReserveForProject(job.ID, job.ProjectID, candEst, job.Request.MaxCostUSD)
+			nextRes, err := e.fundCandidate(job.ID, job.ProjectID, candEst, job.Request.MaxCostUSD, hold)
 			if err != nil {
 				job.Attempts = append(job.Attempts, media.Attempt{
 					Provider:     cand.Provider,
@@ -629,7 +692,7 @@ func (e *Engine) runAsyncJob(ctx context.Context, cancel context.CancelFunc, job
 					LatencyMS:    max(time.Since(attemptStart).Milliseconds(), 1),
 				})
 				lastErr = err
-				activeRes = nil
+				e.events.Publish("budget.rejected", job.ProjectID, err)
 				continue
 			}
 			activeRes = nextRes
@@ -649,11 +712,19 @@ func (e *Engine) runAsyncJob(ctx context.Context, cancel context.CancelFunc, job
 			continue
 		}
 
+		if cand.Modality != primary.Modality {
+			lastErr = fmt.Errorf("fallback modality mismatch")
+			continue
+		}
 		job.Status = media.StatusRunning
 		job.Provider = cand.Provider
 		job.Model = cand.ID
+		job.EstimatedUSD = candEst
 		job.UpdatedAt = time.Now().UTC()
-		_ = e.store.SaveJob(job)
+		if err := e.store.SaveJob(job); err != nil {
+			lastErr = err
+			break
+		}
 		e.events.Publish("job.updated", job.ProjectID, job)
 
 		provReq := &provider.ProviderRequest{
@@ -663,7 +734,24 @@ func (e *Engine) runAsyncJob(ctx context.Context, cancel context.CancelFunc, job
 			Request:  job.Request,
 		}
 
-		resBytes, resBlobs, contentType, ext, sourceURL, remoteTaskID, mediaURLs, dlHeaders, err := e.invokeProvider(ctx, p, provReq)
+		resBytes, resBlobs, contentType, ext, sourceURL, remoteTaskID, mediaURLs, dlHeaders, err := e.invokeProvider(ctx, p, provReq, func(taskID string) error {
+			now := time.Now().UTC()
+			job.AcceptedAt = &now
+			job.UpdatedAt = now
+			job.RemoteTaskID = taskID
+			job.FallbackUsed = idx > 0
+			job.CostUSD = candEst
+			// Once accepted, a poll/download failure is not a rejection.
+			// Persist the ID and charge before making any further request.
+			err := e.budget.Accept(activeRes, job)
+			activeRes = nil // a write failure must keep the original hold
+			if err != nil {
+				job.ErrorCode = "acceptance_persistence_error"
+				return fmt.Errorf("persist accepted job: %w", err)
+			}
+			e.events.Publish("job.updated", job.ProjectID, job)
+			return nil
+		})
 		if err != nil {
 			if errors.Is(ctx.Err(), context.Canceled) {
 				e.budget.Release(activeRes)
@@ -680,7 +768,12 @@ func (e *Engine) runAsyncJob(ctx context.Context, cancel context.CancelFunc, job
 				EstimatedUSD: candEst,
 				LatencyMS:    max(time.Since(attemptStart).Milliseconds(), 1),
 			})
-			_ = e.store.SaveJob(job)
+			if job.AcceptedAt != nil {
+				break
+			}
+			if ctx.Err() != nil {
+				break
+			}
 			continue
 		}
 
@@ -703,13 +796,13 @@ func (e *Engine) runAsyncJob(ctx context.Context, cancel context.CancelFunc, job
 				EstimatedUSD: candEst,
 				LatencyMS:    max(time.Since(attemptStart).Milliseconds(), 1),
 			})
-			_ = e.store.SaveJob(job)
-			continue
+			job.ErrorCode = "mirror_failed"
+			break
 		}
 
 		// Record VCR cassette when in VCR mode
 		if mode == media.ModeVCR && e.vcr.RecordEnabled() && len(primaryRaw) > 0 {
-			_ = e.vcr.Save(vcr.Cassette{
+			recording := vcr.Cassette{
 				CacheKey:     job.CacheKey,
 				Provider:     cand.Provider,
 				Model:        cand.ID,
@@ -720,7 +813,22 @@ func (e *Engine) runAsyncJob(ctx context.Context, cancel context.CancelFunc, job
 				ContentType:  primaryCT,
 				Extension:    primaryExt,
 				EstimatedUSD: candEst,
-			}, primaryRaw)
+			}
+			var recordingErr error
+			for _, a := range assets[1:] {
+				data, err := os.ReadFile(a.LocalPath)
+				if err != nil {
+					recordingErr = err
+					break
+				}
+				recording.Additional = append(recording.Additional, vcr.Artifact{ContentType: a.ContentType, Extension: a.Extension, SourceURL: a.SourceURL, Data: data})
+			}
+			if recordingErr == nil {
+				recordingErr = e.vcr.Save(recording, primaryRaw)
+			}
+			if recordingErr != nil {
+				e.events.Publish("vcr.record_failed", job.ProjectID, map[string]any{"job_id": job.ID, "error": recordingErr.Error()})
+			}
 		}
 
 		now := time.Now().UTC()
@@ -744,20 +852,12 @@ func (e *Engine) runAsyncJob(ctx context.Context, cancel context.CancelFunc, job
 		job.LatencyMS = max(time.Since(start).Milliseconds(), 1)
 
 		_ = e.store.SaveJob(job)
-		if e.cfg.Cache.Enabled && job.Request.Cache != media.CacheBypass {
+		if !job.FallbackUsed && e.cfg.Cache.Enabled && job.Request.Cache != media.CacheBypass {
 			_ = e.store.PutCache(job.CacheKey, job.ID)
 		}
 		if job.FallbackUsed {
 			_ = e.store.IncrProjectCounter(job.ProjectID, "fallback_recoveries", 1)
 		}
-		_ = e.budget.Commit(activeRes, store.SpendEntry{
-			Timestamp: now,
-			ProjectID: job.ProjectID,
-			JobID:     job.ID,
-			Provider:  job.Provider,
-			Model:     job.Model,
-			CostUSD:   job.CostUSD,
-		})
 		e.events.Publish("job.succeeded", job.ProjectID, job)
 		e.broadcastDone(job)
 		e.notifyJobWebhook(job, whURL, whSecret)
@@ -773,8 +873,12 @@ func (e *Engine) runAsyncJob(ctx context.Context, cancel context.CancelFunc, job
 		var be *budget.ExceededError
 		if errors.As(lastErr, &be) {
 			job.ErrorCode = "budget_exceeded"
-		} else {
-			job.ErrorCode = "provider_error"
+		} else if job.ErrorCode == "" {
+			if job.AcceptedAt != nil {
+				job.ErrorCode = "poll_failed"
+			} else {
+				job.ErrorCode = "provider_error"
+			}
 		}
 	}
 	job.UpdatedAt = now
@@ -786,12 +890,21 @@ func (e *Engine) runAsyncJob(ctx context.Context, cancel context.CancelFunc, job
 	e.notifyJobWebhook(job, whURL, whSecret)
 }
 
-func (e *Engine) invokeProvider(ctx context.Context, p provider.Provider, req *provider.ProviderRequest) (
+func (e *Engine) invokeProvider(ctx context.Context, p provider.Provider, req *provider.ProviderRequest, accepted func(string) error) (
 	raw []byte, blobs []provider.MediaBlob, contentType, ext, sourceURL, taskID string, mediaURLs []string, dlHeaders map[string]string, err error,
 ) {
+	if err := e.resolveInputAssets(&req.Request, p.Name()); err != nil {
+		return nil, nil, "", "", "", "", nil, nil, err
+	}
 	sub, err := p.Submit(ctx, req)
 	if err != nil {
 		return nil, nil, "", "", "", "", nil, nil, err
+	}
+	if sub == nil {
+		return nil, nil, "", "", "", "", nil, nil, errors.New("provider returned an empty submission")
+	}
+	if err := accepted(sub.TaskID); err != nil {
+		return nil, nil, "", "", "", sub.TaskID, nil, nil, err
 	}
 	if sub.Done {
 		return sub.MediaBytes, sub.MediaBlobs, sub.ContentType, sub.Extension, "", sub.TaskID, sub.MediaURLs, sub.DownloadHeaders, nil
@@ -803,6 +916,9 @@ func (e *Engine) invokeProvider(ctx context.Context, p provider.Provider, req *p
 
 	for {
 		pr, err := p.Poll(ctx, sub, req)
+		if err == nil && pr == nil {
+			err = errors.New("provider returned an empty poll result")
+		}
 		if err != nil {
 			return nil, nil, "", "", "", sub.TaskID, nil, nil, err
 		}
@@ -921,17 +1037,18 @@ func (e *Engine) CancelJob(jobID string) (*media.Job, error) {
 	e.mu.Lock()
 	cancel, exists := e.cancels[jobID]
 	e.mu.Unlock()
-	if exists {
-		cancel()
+	if !exists {
+		if current, ok := e.store.GetJob(jobID); ok && current.Status.IsTerminal() {
+			return current, nil
+		}
+		return nil, fmt.Errorf("job %s has no active worker", jobID)
 	}
-	now := time.Now().UTC()
-	j.Status = media.StatusCancelled
-	j.UpdatedAt = now
-	j.CompletedAt = &now
-	_ = e.store.SaveJob(j)
-	e.events.Publish("job.cancelled", j.ProjectID, j)
-	e.broadcastDone(j)
-	return j, nil
+	// The worker alone owns the terminal transition. A caller's earlier
+	// snapshot could overwrite an already accepted remote ID and charge.
+	cancel()
+	ctx, stop := context.WithTimeout(context.Background(), e.cfg.JobTimeoutDuration())
+	defer stop()
+	return e.WaitJob(ctx, jobID)
 }
 
 // WaitJob blocks until jobID reaches a terminal state or ctx is cancelled.
@@ -1070,4 +1187,54 @@ func newBatchID() string {
 	var b [8]byte
 	_, _ = rand.Read(b[:])
 	return "mgb_" + hex.EncodeToString(b[:])
+}
+
+// Only use files registered in the current project. Keep base64 payloads on
+// the transient provider request, never in the job WAL or event snapshots.
+func (e *Engine) resolveInputAssets(r *media.JobRequest, adapter string) error {
+	if len(r.ReferenceAssetIDs)+len(r.ReferenceURLs) > 0 && adapter != "seedance" && adapter != "mock" {
+		return fmt.Errorf("%s does not support reference images", adapter)
+	}
+	convert := func(id string) (string, error) {
+		a, ok := e.store.GetAsset(id)
+		if !ok || a.ProjectID != r.ProjectID || a.Modality != media.ModalityImage {
+			return "", fmt.Errorf("reference image %q not found in project", id)
+		}
+		data, err := os.ReadFile(a.LocalPath)
+		if err != nil {
+			return "", err
+		}
+		if media.HashBytes(data) != a.SHA256 {
+			return "", fmt.Errorf("corrupt reference image %q", id)
+		}
+		return "data:" + a.ContentType + ";base64," + base64.StdEncoding.EncodeToString(data), nil
+	}
+	resolve := func(ref string) (string, error) {
+		if strings.HasPrefix(ref, "asset_") || strings.HasPrefix(ref, "/assets/") {
+			return convert(strings.TrimPrefix(ref, "/assets/"))
+		}
+		return ref, nil
+	}
+	var err error
+	if r.InputImageURL, err = resolve(r.InputImageURL); err != nil {
+		return err
+	}
+	refs := make([]string, 0, len(r.ReferenceAssetIDs)+len(r.ReferenceURLs))
+	for _, ref := range r.ReferenceURLs {
+		url, err := resolve(ref)
+		if err != nil {
+			return err
+		}
+		refs = append(refs, url)
+	}
+	for _, id := range r.ReferenceAssetIDs {
+		url, err := convert(id)
+		if err != nil {
+			return err
+		}
+		refs = append(refs, url)
+	}
+	r.ReferenceURLs = refs
+	r.ReferenceAssetIDs = nil
+	return nil
 }

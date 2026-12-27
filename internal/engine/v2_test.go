@@ -165,3 +165,40 @@ func TestUploadAssetDeduplicationAndSSEAndTelemetry(t *testing.T) {
 		t.Fatalf("expected asset to be deleted from store")
 	}
 }
+
+func TestVCRReplaysEveryOutput(t *testing.T) {
+	eng := newTestEngine(t, media.ModeVCR, nil)
+	r := media.JobRequest{Model: "mock-image", Prompt: "three outputs", Count: 3, Cache: media.CacheBypass, Wait: true}
+	first, err := eng.Submit(context.Background(), r)
+	if err != nil || len(first.Assets) != 3 {
+		t.Fatalf("recording: %+v, %v", first, err)
+	}
+	second, err := eng.Submit(context.Background(), r)
+	if err != nil || !second.VCRReplayed || len(second.Assets) != 3 {
+		t.Fatalf("replay: %+v, %v", second, err)
+	}
+	for i, a := range second.Assets {
+		if a.SHA256 != first.Assets[i].SHA256 {
+			t.Fatalf("wrong output at %d", i)
+		}
+	}
+}
+
+func TestManifestSourceAndTimeline(t *testing.T) {
+	eng := newTestEngine(t, media.ModeDryRun, nil)
+	m := media.ShotManifest{SchemaVersion: "1.0", Source: map[string]any{"tool": "screenforge"}, SourceTool: "screenforge", Extensions: map[string]any{"vendor": "kept"}, Warnings: []any{"test"},
+		Shots: []media.ShotManifestShot{{ID: "trimmed", Kind: "video", SourceURI: "original.mp4", SourceInS: 45, SourceOutS: 51, TimelineInS: 2, TimelineOutS: 5, Speed: 2, Subtitles: []media.ShotManifestSubtitle{{StartS: 2.5, EndS: 3, Text: "Start"}}}}}
+	b, err := eng.SubmitManifestBatch(context.Background(), media.ManifestBatchRequest{Manifest: m, Wait: true, Model: "mock-video"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := b.ResolvedManifest
+	shot := out.Shots[0]
+	if out.Source.(map[string]any)["tool"] != "screenforge" || out.Extensions["vendor"] != "kept" || len(out.Warnings) != 1 || shot.SourceInS != 0 || shot.SourceOutS != 3 || shot.TimelineInS != 2 || shot.Speed != 1 || shot.Subtitles[0].StartS != 2.5 || shot.Metadata["muxgate_original_source"] == nil {
+		t.Fatalf("manifest %+v", out)
+	}
+	m.Shots[0].Kind = "audio"
+	if _, err := eng.SubmitManifestBatch(context.Background(), media.ManifestBatchRequest{Manifest: m}); err == nil {
+		t.Fatal("accepted nonvisual as generated video")
+	}
+}

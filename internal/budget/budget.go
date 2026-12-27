@@ -91,8 +91,20 @@ func (g *Guard) ReserveForProject(jobID, projectID string, estimatedUSD float64,
 	if estimatedUSD < 0 {
 		estimatedUSD = 0
 	}
+	// Fallback replaces the current job's hold atomically. Restore the
+	// original hold if the new candidate cannot be funded.
+	previous, replacing := g.reservations[jobID]
+	if replacing {
+		if previous.projectID != store.NormalizeProjectID(projectID) {
+			return nil, fmt.Errorf("reservation project mismatch")
+		}
+		delete(g.reservations, jobID)
+	}
 	pid, err := g.checkLimitsLocked(projectID, estimatedUSD, reqMaxCost)
 	if err != nil {
+		if replacing {
+			g.reservations[jobID] = previous
+		}
 		return nil, err
 	}
 
@@ -164,6 +176,25 @@ func (g *Guard) checkLimitsLocked(projectID string, estimatedUSD float64, reqMax
 		}
 	}
 
+	// Project quotas can restrict the global ceilings, never increase them.
+	global := g.store.SpendSummary()
+	held := g.totalReservedLocked()
+	for _, limit := range []struct {
+		name      string
+		cap, used float64
+	}{
+		{"global_per_job", g.cfg.PerJobUSD, 0},
+		{"global_daily", g.cfg.DailyUSD, global.DailySpentUSD + held},
+		{"global_monthly", g.cfg.MonthlyUSD, global.MonthlySpentUSD + held},
+	} {
+		if limit.cap > 0 && limit.used+estimatedUSD > limit.cap+1e-9 {
+			_ = g.store.IncrProjectCounter(pid, "budget_rejections", 1)
+			return pid, &ExceededError{ProjectID: pid, LimitType: limit.name, EstimatedUSD: round4(estimatedUSD), LimitUSD: limit.cap,
+				RemainingDailyUSD:   remaining(g.cfg.DailyUSD, global.DailySpentUSD+held),
+				RemainingMonthlyUSD: remaining(g.cfg.MonthlyUSD, global.MonthlySpentUSD+held),
+				Message:             fmt.Sprintf("%s budget exceeded: estimated $%.4f, remaining $%.4f", limit.name, estimatedUSD, remaining(limit.cap, limit.used))}
+		}
+	}
 	return pid, nil
 }
 
@@ -179,15 +210,38 @@ func (g *Guard) Release(res *Reservation) {
 
 // Commit finalizes a reservation and records actual spend in the persistent ledger.
 func (g *Guard) Commit(res *Reservation, entry store.SpendEntry) error {
+	return g.commit(res, entry, nil)
+}
+
+// Accept durably converts the in-flight hold into spend before polling or
+// mirroring. A failed write keeps the hold in place to fail closed.
+func (g *Guard) Accept(res *Reservation, job *media.Job) error {
+	entry := store.SpendEntry{Timestamp: job.UpdatedAt, ProjectID: job.ProjectID, JobID: job.ID, Provider: job.Provider, Model: job.Model, CostUSD: job.CostUSD}
+	return g.commit(res, entry, job)
+}
+
+func (g *Guard) commit(res *Reservation, entry store.SpendEntry, job *media.Job) error {
 	g.mu.Lock()
-	if res != nil {
-		delete(g.reservations, res.JobID)
-		if entry.ProjectID == "" {
-			entry.ProjectID = res.ProjectID
-		}
+	defer g.mu.Unlock()
+	if res == nil {
+		return fmt.Errorf("missing budget reservation")
 	}
-	g.mu.Unlock()
-	return g.store.RecordSpend(entry)
+	held, ok := g.reservations[res.JobID]
+	if !ok || entry.JobID != res.JobID || (entry.ProjectID != "" && entry.ProjectID != held.projectID) ||
+		held.projectID != res.ProjectID || held.amountUSD != res.AmountUSD || entry.CostUSD > held.amountUSD+1e-9 || entry.CostUSD < 0 {
+		return fmt.Errorf("invalid or exhausted reservation for job %s", res.JobID)
+	}
+	entry.ProjectID = held.projectID
+	var err error
+	if job != nil {
+		err = g.store.AcceptJob(job, entry)
+	} else {
+		err = g.store.RecordSpend(entry)
+	}
+	if err == nil {
+		delete(g.reservations, res.JobID)
+	}
+	return err
 }
 
 // Status returns a global live snapshot of spend, savings, reservations, and cache efficiency.
@@ -200,13 +254,13 @@ func (g *Guard) StatusForProject(projectID string) media.BudgetStatus {
 	pf := strings.TrimSpace(projectID)
 
 	g.mu.Lock()
+	defer g.mu.Unlock()
 	var reserved float64
 	if pf == "" {
 		reserved = g.totalReservedLocked()
 	} else {
 		reserved = g.reservedForProjectLocked(pf)
 	}
-	g.mu.Unlock()
 
 	var dailyCap, monthlyCap, perJobCap float64
 	if pf == "" {

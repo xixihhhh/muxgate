@@ -12,7 +12,7 @@
   <a href="https://github.com/xixihhhh/muxgate/releases/latest"><img src="https://img.shields.io/github/v/release/xixihhhh/muxgate?style=flat-square&color=F97316" alt="Release" /></a>
   <a href="https://github.com/xixihhhh/muxgate/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/xixihhhh/muxgate/ci.yml?branch=main&style=flat-square&label=CI" alt="CI" /></a>
   <img src="https://img.shields.io/badge/Go-1.24%2B-18181B?style=flat-square&logo=go&logoColor=white" alt="Go 1.24+" />
-  <img src="https://img.shields.io/badge/Docker-%3C10MB%20scratch-18181B?style=flat-square&logo=docker&logoColor=white" alt="Docker scratch" />
+  <img src="https://img.shields.io/badge/Docker-%3C20MB%20scratch-18181B?style=flat-square&logo=docker&logoColor=white" alt="Docker scratch" />
   <img src="https://img.shields.io/badge/MCP-10%20Guarded%20Tools-18181B?style=flat-square" alt="Built-in MCP" />
   <img src="https://img.shields.io/badge/OpenAPI-3.1-18181B?style=flat-square" alt="OpenAPI 3.1" />
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-10B981?style=flat-square" alt="MIT License" /></a>
@@ -46,19 +46,27 @@ Text LLM gateways (`LiteLLM`, `New-API`) were built for synchronous token stream
 4. **Burning live money in dev & CI**: Testing a video/image/TTS pipeline without VCR cassettes or deterministic dry-run outputs costs real cash on every CI commit.
 5. **Runaway agent loops & multi-tenant overruns**: One unguarded coding agent loop or unisolated project calling a flagship video model can drain $200 in 10 minutes.
 
-**MuxGate v0.3.0 solves all of this in a single ~8.2 MB static Go binary (`CGO_ENABLED=0`, `<20MB` scratch Docker image, zero external DB, zero Node/Python runtime).**
+**MuxGate v0.4.0 runs as a single static Go binary (`CGO_ENABLED=0`, `<20MB` scratch Docker image, zero external DB, zero Node/Python runtime).**
 
 <p align="center">
-  <img src="./docs/assets/demo.gif" alt="MuxGate v0.3.0 4-Tab Broadcast Media Routing Console live walkthrough — Jobs & Live SSE cache hit savings, live shot-manifest.json Batch run, Asset Vault & Telemetry/Webhooks" width="100%" />
+  <img src="./docs/assets/demo.gif" alt="MuxGate 4-Tab Broadcast Media Routing Console live walkthrough — Jobs & Live SSE cache hit savings, live shot-manifest.json Batch run, Asset Vault & Telemetry/Webhooks" width="100%" />
 </p>
 <p align="center"><sub>Live interactive walkthrough of <code>muxgate serve --mode dry-run</code> across all 4 tabs: Jobs &amp; Live SSE (<code>$saved</code> cache hits) → Batch &amp; Manifest live run → Asset Vault → Telemetry &amp; HMAC Webhooks. (<a href="./docs/assets/dashboard.png">Static high-res capture</a>)</sub></p>
 
 ---
 
-## What's New in v0.3.0
+## v0.4.0 reliability and operating limits
+
+- Send an `Idempotency-Key` per order. Within one project, equivalent retries return the original job, including concurrent requests. Reusing a key with different generation inputs returns HTTP 409.
+- Each provider attempt must fit request, batch, project and gateway limits. A rejected job costs nothing and returns HTTP 402 or 429. A partially successful batch reports its per-item failures and `budget_tripped`.
+- Provider acceptance records the task ID and catalog estimate together before polling. If polling or mirroring fails, check that task with the provider before creating another order. The estimate is conservative and may differ from the provider invoice.
+- Use one writer per data directory. Restart recovery preserves charges and marks interrupted work for review. A crash during submission can leave the provider outcome unknown. The gateway accounts for that exposure and does not retry it automatically.
+- Uploads accept up to 32 MiB of file data. Larger files return HTTP 413. Live, dry-run and VCR use separate project caches. The new cache key changes cassette names, so record fresh fixtures explicitly before offline replay.
+
+### Included from v0.3.0
 
 - **Drop-In OpenAI-Compatible Media Proxy (`POST /v1/images/generations`)**: Swap a single `baseURL` line in the official **OpenAI SDK** (TypeScript / Python), **LangChain**, or **Vercel AI SDK** to route image generation through MuxGate's **SHA-256 cache**, **Auto-Mirror Asset Vault**, **per-project USD budget guard**, and **Prometheus `/metrics`** with zero code rewrites.
-- **Full OpenAI Images Spec Parity**: Supports `model` (including `gpt-image-1`, `dall-e-3`, `dall-e-2`, `fal-flux-pro`, `wan-image-2.5`, `mock-image`), `prompt`, `size` (`1024x1024`, `1792x1024`, `1024x1792`, `512x512`, `auto`, etc. parsed to dimensions & aspect ratio), `n` (`1..10` multi-image outputs with per-index deterministic Vault assets), `response_format` (`url` | `b64_json` sharing the same vaulted SHA-256 cache), `quality`, `style`, `user` (fallback project tenant), and `X-MuxGate-Cache: HIT|MISS`, `X-MuxGate-Job-Id`, `X-MuxGate-Cost-USD`, `X-MuxGate-Saved-USD` headers.
+- **OpenAI Images request fields**: Supports `model` (including `gpt-image-1`, `dall-e-3`, `dall-e-2`, `fal-flux-pro`, `wan-image-2.5`, `mock-image`), `prompt`, `size` (`1024x1024`, `1792x1024`, `1024x1792`, `512x512`, `auto`, etc. parsed to dimensions & aspect ratio), `n` (`1..10` multi-image outputs with per-index deterministic Vault assets), `response_format` (`url` | `b64_json` sharing the same vaulted SHA-256 cache), `quality`, `style`, `user` (fallback project tenant), and `X-MuxGate-Cache: HIT|MISS`, `X-MuxGate-Job-Id`, `X-MuxGate-Cost-USD`, `X-MuxGate-Saved-USD` headers.
 - **Spec-Compliant OpenAI Error JSON & Project Guardrails**: Validation (`400`), auth (`401`/`403`), hard USD budget breaches (`402` / `429` with `type: "insufficient_quota"`), and upstream failures (`502`) all return standard OpenAI `{ "error": { "message", "type", "param", "code" } }` JSON; project caps are enforced in both `live` and `dry-run` modes, and dry-run produces real valid PNG bytes so `b64_json` and Vault mirroring work end-to-end with zero API keys.
 - **Prometheus Proxy Metrics & Atomic Vault Concurrency**: New `muxgate_openai_image_requests_total{outcome="hit|miss|error"}` counters alongside core spend/cache/rejection metrics, plus lock-free unique temp-file atomic commits in the Asset Vault verified under `go test -race`.
 
@@ -76,7 +84,7 @@ Text LLM gateways (`LiteLLM`, `New-API`) were built for synchronous token stream
 
 ## Drop-In OpenAI-Compatible Media Proxy
 
-Point any existing OpenAI Images client at MuxGate with **one `baseURL` change** — immediately gaining `<5ms` SHA-256 cache hits (`X-MuxGate-Cache: HIT`), permanent local/S3 Vault URLs, valid `b64_json` PNG payloads, per-project hard USD caps (`X-MuxGate-Project`, project Bearer key, or `user`), and Prometheus `/metrics`:
+Point any existing OpenAI Images client at MuxGate with **one `baseURL` change** — immediately gaining SHA-256 cache hits (`X-MuxGate-Cache: HIT`), permanent local/S3 Vault URLs, valid `b64_json` PNG payloads, per-project hard USD caps (`X-MuxGate-Project`, project Bearer key, or `user`), and Prometheus `/metrics`:
 
 ### OpenAI TypeScript / JavaScript SDK
 
@@ -172,12 +180,12 @@ curl -i -s -X POST http://127.0.0.1:8787/v1/images/generations \
 
 ## MuxGate vs Alternatives
 
-| Capability | **MuxGate v0.3.0** | LiteLLM | New-API / One-API | Raw Vendor SDKs |
+| Capability | **MuxGate v0.4.0** | LiteLLM | New-API / One-API | Raw Vendor SDKs |
 | :--- | :---: | :---: | :---: | :---: |
-| Single static binary (~8.2 MB, zero DB server) | **Yes** | No (Python + DB) | Go + MySQL/PG | No |
+| Single static binary (zero DB server) | **Yes** | No (Python + DB) | Go + MySQL/PG | No |
 | **Drop-In OpenAI `/v1/images/generations` Proxy (`url` & `b64_json`, `n`, `X-MuxGate-Cache`)** | **Yes (1-line `baseURL`)** | Partial | Partial | OpenAI only |
 | Unified Async Job + **Batch / `shot-manifest.json` v1.0 Matrix Engine** | **Yes (1..16 workers)** | Partial | No | Per-vendor |
-| **SHA-256 Content-Addressed Deduplication Cache + `saved_usd` Ledger** | **Yes (<5ms)** | Text Redis only | No | No |
+| **SHA-256 Content-Addressed Deduplication Cache + `saved_usd` Ledger** | **Yes** | Text Redis only | No | No |
 | **Auto-Mirror Asset Vault + `asset_<sha256>` Reference Uploads** | **Yes (Local + S3 SigV4)** | No | No | No |
 | **HMAC-SHA256 Webhooks (3x Retry) + Live SSE (`/v1/events`) + P50/P95 Stats** | **Yes** | Partial | No | Per-vendor |
 | **Multi-Project Tenants + Hard USD Budget Circuit Breaker** | **Yes (HTTP 402/429)** | Soft / async | User quotas | No |
@@ -197,9 +205,9 @@ flowchart LR
     HTTP --> Engine
     MCP --> Engine
 
-    subgraph Engine["MuxGate v0.3.0 Core Engine (Single Go Binary)"]
+    subgraph Engine["MuxGate v0.4.0 Core Engine (Single Go Binary)"]
         Tenant["1. Auth & Project Tenant<br/>Bearer Key · X-MuxGate-Project"]
-        Cache["2. SHA-256 Content-Addressed Cache<br/>&lt;5ms hit · asset_&lt;sha256&gt; refs · +saved_usd"]
+        Cache["2. SHA-256 Content-Addressed Cache<br/>hit · asset_&lt;sha256&gt; refs · +saved_usd"]
         Budget["3. Hard USD Circuit Breaker<br/>Per-Project Daily / Monthly / Per-Job / Batch Cap"]
         Batch["4. Batch &amp; shot-manifest.json Engine<br/>1..16 Workers · Singleflight Dedup · Fallback Chain"]
         Vault["5. Auto-Mirror &amp; Upload Asset Vault<br/>Local /assets/&lt;id&gt; + Pure-Go S3/R2 SigV4"]
@@ -231,11 +239,13 @@ scoop install xixihhhh/muxgate
 muxgate serve --mode dry-run
 
 # Option C: Go install (Go 1.24+)
-go install github.com/xixihhhh/muxgate/cmd/muxgate@latest
+go install github.com/xixihhhh/muxgate/cmd/muxgate@v0.4.0
 muxgate serve --mode dry-run
 
-# Option D: Docker (<10MB scratch image)
-docker run --rm -p 8787:8787 -e MUXGATE_MODE=dry-run ghcr.io/xixihhhh/muxgate:latest
+# Option D: Docker Compose (build from source)
+git clone --branch v0.4.0 https://github.com/xixihhhh/muxgate.git
+cd muxgate
+docker compose up --build
 ```
 
 Open the embedded **4-Tab Broadcast Console** at **`http://127.0.0.1:8787/`** (and OpenAPI 3.1 schema at `/openapi.yaml`).
@@ -271,7 +281,7 @@ curl -s http://127.0.0.1:8787/v1/providers/stats
 
 ## Zero-Dep TypeScript & Python SDKs
 
-Both SDKs ship right in this repo with **zero third-party dependencies**, full `v0.3.0` API coverage, live SSE streaming, and constant-time HMAC-SHA256 webhook verification:
+Both SDKs ship right in this repo with **zero third-party dependencies**, full `v0.4.0` API coverage, live SSE streaming, and constant-time HMAC-SHA256 webhook verification:
 
 - **TypeScript (`sdk/ts/muxgate.ts`)** — standard Fetch + Web Crypto (Node 20+/24+, Deno, Bun, browsers):
   ```ts

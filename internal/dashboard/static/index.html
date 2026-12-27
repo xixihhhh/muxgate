@@ -590,7 +590,7 @@
           <circle cx="19.5" cy="12" r="2.5" fill="#F97316"/>
         </svg>
         <span>muxgate</span>
-        <span id="version-badge" class="brand-ver">0.3.0</span>
+        <span id="version-badge" class="brand-ver">0.4.0</span>
       </div>
       <span class="v-sep"></span>
       <span class="mode-led"><span id="mode-dot" class="led led-signal"></span><span id="mode-text">DRY-RUN</span></span>
@@ -1161,7 +1161,7 @@ async function refreshAll() {
     ]);
 
     gatewayMode = health.mode || 'live';
-    document.getElementById('version-badge').textContent = health.version || '0.3.0';
+    document.getElementById('version-badge').textContent = health.version || '0.4.0';
     document.getElementById('mode-text').textContent = gatewayMode.toUpperCase();
     document.getElementById('mode-dot').className = 'led ' + (gatewayMode === 'live' ? 'led-emerald' : 'led-signal');
 

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: MuxGate Async Multimodal Media Gateway API
-  version: 0.3.0
+  version: 0.4.0
   summary: Single-binary async AI video, image & audio gateway with drop-in OpenAI-compatible /v1/images/generations proxy, SHA-256 cache, batch matrix engine, HMAC webhooks, multi-project quotas, Asset Vault, and live SSE.
   description: |
     MuxGate is a pure-Go (`CGO_ENABLED=0`) async multimodal media gateway for AI video
@@ -51,7 +51,7 @@ paths:
                 type: object
                 properties:
                   status: { type: string, examples: ["ok"] }
-                  version: { type: string, examples: ["0.3.0"] }
+                  version: { type: string, examples: ["0.4.0"] }
                   mode: { type: string, enum: [live, vcr, dry-run] }
                   cache_enabled: { type: boolean }
                   active_jobs: { type: integer }
@@ -111,6 +111,10 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "402":
           $ref: "#/components/responses/BudgetExceeded"
+        "429":
+          $ref: "#/components/responses/BudgetExceeded"
+        "409":
+          description: Idempotency key belongs to a different request in this project
     get:
       tags: [Jobs]
       summary: List media jobs ordered newest-first
@@ -400,6 +404,8 @@ paths:
                 prompt: { type: string }
                 project_id: { type: string }
       responses:
+        "413":
+          description: File exceeds 32 MiB or the upload envelope exceeds the request limit
         "201":
           description: New asset stored by SHA-256
           content:
@@ -692,6 +698,7 @@ components:
       schema: { type: string }
     IdempotencyKey:
       name: Idempotency-Key
+      description: Per-project business key. Reusing a key with different generation inputs returns HTTP 409.
       in: header
       required: false
       schema: { type: string }
@@ -765,6 +772,9 @@ components:
         id: { type: string }
         project_id: { type: string }
         batch_id: { type: string }
+        accepted_at: { type: string, format: date-time }
+        remote_task_id: { type: string }
+        error_code: { type: string }
         status: { type: string, enum: [queued, running, mirroring, succeeded, failed, cancelled] }
         mode: { type: string }
         provider: { type: string }
@@ -887,6 +897,10 @@ components:
       properties:
         schema_version: { type: string, const: "1.0" }
         source_tool: { type: string }
+        source: { type: [string, object] }
+        metadata: { type: object }
+        extensions: { type: object }
+        warnings: { type: array }
         title: { type: string }
         fps: { type: number }
         aspect_ratio: { type: string }
@@ -899,6 +913,8 @@ components:
               id: { type: string }
               title: { type: string }
               source_uri: { type: string }
+              kind: { type: string, enum: [video, image] }
+              track_id: { type: string }
               source_in_s: { type: number }
               source_out_s: { type: number }
               timeline_in_s: { type: number }

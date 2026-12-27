@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/xixihhhh/muxgate/internal/budget"
 	"github.com/xixihhhh/muxgate/internal/catalog"
@@ -244,5 +245,26 @@ func TestWebhookAndIdempotencyAndWALPersistence(t *testing.T) {
 	got, ok := reopened.GetJob(j1.ID)
 	if !ok || got.Status != media.StatusSucceeded || len(got.Assets) != 1 {
 		t.Fatalf("WAL reload missed job: ok=%v got=%+v", ok, got)
+	}
+}
+
+func TestRecoverInterruptedAcceptedJobOnce(t *testing.T) {
+	eng := newTestEngine(t, media.ModeLive, nil)
+	now := time.Now().UTC()
+	r := media.JobRequest{Model: "mock-video", Modality: media.ModalityVideo, Prompt: "restart", DurationSec: 5, IdempotencyKey: "retry", Wait: true}
+	j := &media.Job{ID: "original", Status: media.StatusRunning, Request: r, IdempotencyKey: r.IdempotencyKey, RemoteTaskID: "remote", Mode: media.ModeLive, EstimatedUSD: .25, CostUSD: .25, AcceptedAt: &now}
+	if err := eng.Store().AcceptJob(j, store.SpendEntry{JobID: j.ID, CostUSD: .25, Timestamp: now}); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		st, err := store.Open(eng.Config().DataDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		restarted := New(eng.cfg, eng.catalog, st, eng.vault, eng.vcr, eng.registry)
+		got, err := restarted.Submit(context.Background(), r)
+		if err != nil || got.ID != j.ID || got.RemoteTaskID != "remote" || got.ErrorCode != "interrupted" || st.SpendSummary().TotalSpentUSD != .25 {
+			t.Fatalf("restart %v %v", got, err)
+		}
 	}
 }
