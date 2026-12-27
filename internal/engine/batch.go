@@ -18,6 +18,9 @@ import (
 
 // SubmitBatch schedules a bounded-concurrency matrix of media jobs with a per-batch hard USD breaker.
 func (e *Engine) SubmitBatch(ctx context.Context, req media.BatchRequest) (*media.Batch, error) {
+	if e.store.Frozen() {
+		return nil, store.ErrFrozen
+	}
 	if len(req.Items) == 0 {
 		return nil, fmt.Errorf("batch must contain at least one item")
 	}
@@ -28,6 +31,9 @@ func (e *Engine) SubmitBatch(ctx context.Context, req media.BatchRequest) (*medi
 // through MuxGate's dedup cache / fallback / auto-mirror pipeline, and outputs a resolved manifest
 // pointing to durable `/assets/...` URIs.
 func (e *Engine) SubmitManifestBatch(ctx context.Context, req media.ManifestBatchRequest) (*media.Batch, error) {
+	if e.store.Frozen() {
+		return nil, store.ErrFrozen
+	}
 	m := req.Manifest
 	if strings.TrimSpace(m.SchemaVersion) != "1.0" {
 		return nil, fmt.Errorf("unsupported shot-manifest schema_version %q; expected \"1.0\"", m.SchemaVersion)

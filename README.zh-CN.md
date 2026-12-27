@@ -46,7 +46,7 @@
 4. **开发与 CI 测试疯狂烧真钱**：没有离线 VCR 录播与零成本合成视频/图片/音频 `dry-run` 模式，跑一次端到端测试就烧掉几美元。
 5. **Agent 死循环与多项目失控账单**：自主 Coding Agent 一旦进入重试循环，十几分钟就能刷爆 API 额度。
 
-**MuxGate v0.5.0 用一个纯 Go 静态二进制（`CGO_ENABLED=0`，`<20MB` scratch Docker 镜像，零外部数据库，零 Node/Python 依赖）提供本地媒体网关。**
+**MuxGate v0.6.0 用一个纯 Go 静态二进制（`CGO_ENABLED=0`，`<20MB` scratch Docker 镜像，零外部数据库，零 Node/Python 依赖）提供本地媒体网关。**
 
 <p align="center">
   <img src="./docs/assets/demo.gif" alt="MuxGate 四标签广电级控制台真实交互录屏：Jobs & Live SSE 缓存省钱、Batch & Manifest 批量渲染、Asset Vault 与 Telemetry/Webhooks" width="100%" />
@@ -55,12 +55,40 @@
 
 ---
 
-## v0.5.0 的重试、预算和恢复边界
+## 新增异步视频、紧急停单和成本下钻
+
+| 供应商 | 模型与输入 | 单密钥或多密钥环境变量 |
+| --- | --- | --- |
+| [Luma Dream Machine v1](https://docs.lumalabs.ai/reference/creategeneration) | `luma-ray-2`、`luma-ray-flash-2`，文字或首帧 URL，5 或 9 秒 | `LUMA_API_KEY`、`LUMA_API_KEYS` |
+| [Runway](https://docs.dev.runwayml.com/api/) | `runway-gen4.5` 支持文字或首帧，`runway-gen4-turbo` 需要首帧，2 至 10 秒 | `RUNWAY_API_SECRET`、`RUNWAY_API_SECRETS` |
+| OpenAI 视频兼容协议 | `sora-2`、`sora-2-pro`，4、8 或 12 秒 | `OPENAI_API_KEY`、`OPENAI_API_KEYS` |
+
+[OpenAI 已于 2026 年 9 月 24 日停止提供 Sora API](https://developers.openai.com/api/docs/deprecations/)。默认官方地址拒绝 Sora 下单，也不会因此切到其他付费模型。可用离线回放或在 `OPENAI_BASE_URL` 显式配置可信兼容服务，务必使用该端点自己的密钥。此地址同时影响图像与语音。Luma 和兼容服务的删除请求只能尽力取消，无法保证远端停止或退款。
+
+多密钥可用逗号分隔，也可在 YAML 的 `providers.<name>.api_keys` 设置。新任务轮换，轮询、鉴权下载和取消继续用原密钥。轮询遇到临时错误最多重试三次，并遵守 Retry-After。[六条离线样例](configs/video-dry-run.json)逐条指定了模拟模式，可提交给 `POST /v1/media/batches` 验证。
+
+用 `MUXGATE_API_KEY` 或 `MUXGATE_API_KEYS` 配置管理员密钥。登录后可通过 **+ Project → Replace keys only** 更换项目的整组密钥，不改原预算。也可向 `POST /v1/projects` 传入 `id` 和 `api_keys`。省略两个密钥字段就会保留原有密钥，空数组撤销全部项目密钥。请保护历史数据目录，旧记录可能含有明文凭据。
+
+```sh
+base=http://127.0.0.1:8787
+auth="Authorization: Bearer $MUXGATE_API_KEY"
+curl -fsS -H "$auth" -X POST "$base/v1/admin/freeze"
+curl -fsS -H "$auth" "$base/v1/ledger/export?format=csv&project=studio&model=runway-gen4.5&date=2026-12-27" -o costs.csv
+curl -fsS -H "$auth" "$base/v1/ledger/export?format=json&from=2026-12-01&to=2026-12-31" -o ledger.json
+curl -fsS -H "$auth" "$base/metrics"
+curl -fsS -H "$auth" -X POST "$base/v1/admin/unfreeze"
+```
+
+- **Freeze submissions** 会让全部七个新生成入口返回 503 和 `service_frozen`，也包括模拟提交。只有管理员可停单或恢复。重启保留状态。已受理任务继续轮询和下载，仍可查进度、读取结果、查预算和对账。已发往上游的请求无法通过停单追回。
+- **Export ledger** 支持项目、模型和 UTC 日期。项目密钥只看自己的记录。接口支持含首尾日的 `from`、`to`。受理时的估算支出需再与供应商账单核对。可用[离线 Action](action/README.md)检查导出的 JSON 是否超限。
+- **Prometheus** 在配置密钥后要求管理员鉴权。使用 `muxgate_cache_hit_ratio` 看命中率，`muxgate_usd_spent_total` 按项目、模型和供应商拆分，`muxgate_provider_latency_seconds` 提供 p50、p95、p99。预算拦截、排队、未结算预留额、停单和回调失败分别看 `muxgate_budget_rejections_total`、`muxgate_jobs_queued`、`muxgate_reserved_usd`、`muxgate_frozen` 和 `muxgate_webhook_failures_total`。详见 [OpenAPI](docs/openapi.yaml)。
+
+## v0.6.0 的重试、预算和恢复边界
 
 - 先读 `GET /v1/capabilities` 和 `GET /v1/models?modality=video`，检查路由、配置和单首帧支持。两者不下单，也不代表付费服务已验证。未知路径的预检返回 404。
 - `POST /v1/videos` 接受 JSON 或 multipart。可用 `{"model":"mock-video","prompt":"Sunrise","seconds":"4","size":"1280x720"}` 测试。最多传一张 `input_reference` 首帧文件、图片 URL 或本项目资产。立即保存返回的 `id`，轮询 `GET /v1/videos/{id}`，完成后取 `GET /v1/videos/{id}/content`。取消走 `DELETE /v1/media/jobs/{id}`。暂不支持多帧、缩略图和精灵图。
 - 图片支持 `response_format` 设为 `b64_json` 或 `url`。图片和视频都要检查 `X-MuxGate-Mode`，包括缓存命中。dry-run、VCR 回放和 mock 供应商均属模拟。
-- 用 `MUXGATE_API_KEY` 或 `server.api_key` 开启鉴权。请求使用 Bearer 或 X-API-Key 头，URL 查询参数里的密钥已停用。控制台只在当前页面内存保留密钥，401 后停止轮询和事件订阅。健康检查、指标和已知的 `/assets/` 链接仍可直接读取，请限制服务的网络访问。
+- 用 `MUXGATE_API_KEY` 或 `server.api_key` 开启鉴权。请求使用 Bearer 或 X-API-Key 头，URL 查询参数里的密钥已停用。控制台只在当前页面内存保留密钥，401 后停止轮询和事件订阅。健康检查和已知的 `/assets/` 链接仍可直接读取，请限制服务的网络访问。
 - 监控 `muxgate_jobs_queued`、`muxgate_jobs_in_flight` 和 `muxgate_reserved_usd`。同一 WAL 目录只允许一个进程写入，stdio 服务可用 `muxgate mcp --mode dry-run --data-dir .muxgate-mcp` 隔离。
 - Compose 仍从源码构建，容器以 UID/GID 65532 运行。升级旧卷前请先备份，再检查该用户是否可写 `/data`，保留备份用于回滚。
 - 每笔订单使用独立的 `Idempotency-Key`。同项目同参数的并发重试会拿到同一个任务，换参数复用同键返回 409。
@@ -158,11 +186,11 @@ scoop install xixihhhh/muxgate
 muxgate serve --mode dry-run
 
 # 方式三：Go 安装（Go 1.24+）
-go install github.com/xixihhhh/muxgate/cmd/muxgate@v0.5.0
+go install github.com/xixihhhh/muxgate/cmd/muxgate@v0.6.0
 muxgate serve --mode dry-run
 
 # 方式四：Docker Compose 本地源码构建
-git clone --branch v0.5.0 https://github.com/xixihhhh/muxgate.git
+git clone --branch v0.6.0 https://github.com/xixihhhh/muxgate.git
 cd muxgate
 docker compose up --build
 ```

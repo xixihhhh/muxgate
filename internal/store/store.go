@@ -72,6 +72,8 @@ type batchProgress struct {
 }
 
 type walRecord struct {
+	Frozen      bool                   `json:"frozen,omitempty"`
+	ProjectKeys []string               `json:"project_keys,omitempty"`
 	Progress    *batchProgress         `json:"progress,omitempty"`
 	Type        string                 `json:"type"` // "job" | "asset" | "asset_delete" | "spend" | "cache" | "counter" | "project" | "batch" | "webhook"
 	Job         *media.Job             `json:"job,omitempty"`
@@ -91,13 +93,17 @@ type cacheEntry struct {
 }
 
 type counterOp struct {
-	ProjectID string `json:"project_id,omitempty"`
-	Name      string `json:"name"`
-	Delta     int64  `json:"delta"`
+	Modality  media.Modality `json:"modality,omitempty"`
+	ProjectID string         `json:"project_id,omitempty"`
+	Name      string         `json:"name"`
+	Delta     int64          `json:"delta"`
 }
 
 // Store is a pure-Go crash-safe WAL-backed persistent store requiring zero CGO or external DBs.
 type Store struct {
+	lookups         map[media.Modality]Counters
+	frozen          bool
+	ledger          []SpendEntry
 	mu              sync.RWMutex
 	dir             string
 	walPath         string
@@ -206,6 +212,8 @@ func (s *Store) replayWAL() error {
 
 func (s *Store) applyRecordLocked(rec walRecord) {
 	switch rec.Type {
+	case "freeze":
+		s.frozen = rec.Frozen
 	case "accepted":
 		s.applyRecordLocked(walRecord{Type: "job", Job: rec.Job})
 		s.applyRecordLocked(walRecord{Type: "spend", Spend: rec.Spend})
@@ -256,12 +264,26 @@ func (s *Store) applyRecordLocked(rec walRecord) {
 		if rec.Spend != nil {
 			cp := *rec.Spend
 			cp.ProjectID = NormalizeProjectID(cp.ProjectID)
+			cp.Timestamp = cp.Timestamp.UTC()
+			s.ledger = append(s.ledger, cp)
 			s.totalsLocked(cp.ProjectID).record(cp)
 			s.totalsLocked("").record(cp)
 		}
 	case "counter":
 		if rec.Counter != nil {
 			applyCounter(&s.counters, rec.Counter.Name, rec.Counter.Delta)
+			if rec.Counter.Name == "cache_hits" || rec.Counter.Name == "cache_misses" {
+				if s.lookups == nil {
+					s.lookups = make(map[media.Modality]Counters)
+				}
+				m := rec.Counter.Modality
+				if m == "" {
+					m = "unknown"
+				}
+				current := s.lookups[m]
+				applyCounter(&current, rec.Counter.Name, rec.Counter.Delta)
+				s.lookups[m] = current
+			}
 			pid := NormalizeProjectID(rec.Counter.ProjectID)
 			pc := s.projectCounters[pid]
 			if pc == nil {
@@ -275,6 +297,12 @@ func (s *Store) applyRecordLocked(rec walRecord) {
 			return
 		}
 		cp := *rec.Project
+		cp.KeyDigests = slices.Clone(rec.ProjectKeys)
+		if cp.APIKey != "" || cp.APIKeys != nil {
+			cp.KeyDigests = projectKeys(&cp)
+		}
+		cp.APIKey = ""
+		cp.APIKeys = nil
 		if _, exists := s.projects[cp.ID]; !exists {
 			s.projectOrder = append(s.projectOrder, cp.ID)
 		}
@@ -336,7 +364,7 @@ func (s *Store) appendWALLocked(rec walRecord) error {
 	if err != nil {
 		return err
 	}
-	f, err := os.OpenFile(s.walPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	f, err := os.OpenFile(s.walPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
 		return fmt.Errorf("append wal: %w", err)
 	}
@@ -361,6 +389,9 @@ func (s *Store) AcceptJob(job *media.Job, entry SpendEntry) error {
 func (s *Store) saveJob(job *media.Job, entry *SpendEntry) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.frozen && s.jobs[job.ID] == nil && entry == nil {
+		return ErrFrozen
+	}
 	cp := cloneJob(job)
 	cp.ProjectID = NormalizeProjectID(cp.ProjectID)
 	if cp.IdempotencyKey != "" {
@@ -584,8 +615,14 @@ func (s *Store) SearchAssetsFiltered(query string, modality media.Modality, mode
 func (s *Store) SaveProject(p *media.Project) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	keys, err := s.projectCredentialsLocked(p)
+	if err != nil {
+		return err
+	}
 	cp := *p
-	rec := walRecord{Type: "project", Project: &cp}
+	cp.APIKey = ""
+	cp.APIKeys = nil
+	rec := walRecord{Type: "project", Project: &cp, ProjectKeys: keys}
 	if err := s.appendWALLocked(rec); err != nil {
 		return err
 	}
@@ -601,8 +638,7 @@ func (s *Store) GetProject(id string) (*media.Project, bool) {
 	if !ok {
 		return nil, false
 	}
-	cp := *p
-	return &cp, true
+	return cloneProject(p), true
 }
 
 // GetProjectByAPIKey finds a project matching a non-empty API key.
@@ -613,10 +649,10 @@ func (s *Store) GetProjectByAPIKey(key string) (*media.Project, bool) {
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	digest := keyDigest(key)
 	for _, p := range s.projects {
-		if p.APIKey != "" && p.APIKey == key {
-			cp := *p
-			return &cp, true
+		if matchesKey(p, digest) {
+			return cloneProject(p), true
 		}
 	}
 	return nil, false
@@ -629,8 +665,7 @@ func (s *Store) ListProjects() []*media.Project {
 	out := make([]*media.Project, 0, len(s.projectOrder))
 	for _, id := range s.projectOrder {
 		if p, ok := s.projects[id]; ok {
-			cp := *p
-			out = append(out, &cp)
+			out = append(out, cloneProject(p))
 		}
 	}
 	return out
@@ -657,6 +692,9 @@ func (s *Store) SaveBatchProgress(b *media.Batch, index int) error {
 func (s *Store) SaveBatch(b *media.Batch) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.frozen && s.batches[b.ID] == nil {
+		return ErrFrozen
+	}
 	cp := cloneBatch(b)
 	cp.ProjectID = NormalizeProjectID(cp.ProjectID)
 	rec := walRecord{Type: "batch", Batch: cp}
@@ -771,9 +809,20 @@ func (s *Store) IncrCounter(name string, delta int64) error {
 
 // IncrProjectCounter atomically persists a counter increment attributed to projectID.
 func (s *Store) IncrProjectCounter(projectID, name string, delta int64) error {
+	return s.addCounter(projectID, name, delta, "")
+}
+func (s *Store) RecordLookup(projectID string, modality media.Modality, hit bool) error {
+	name := "cache_misses"
+	if hit {
+		name = "cache_hits"
+	}
+	return s.addCounter(projectID, name, 1, modality)
+}
+func (s *Store) addCounter(projectID, name string, delta int64, modality media.Modality) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	rec := walRecord{Type: "counter", Counter: &counterOp{
+		Modality:  modality,
 		ProjectID: NormalizeProjectID(projectID),
 		Name:      name,
 		Delta:     delta,

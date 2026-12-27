@@ -1,0 +1,36 @@
+name: MuxGate Ledger Check
+author: xixihhhh
+description: Check a local MuxGate JSON ledger against a USD limit without provider access.
+branding:
+  icon: dollar-sign
+  color: green
+inputs:
+  input:
+    description: Workspace-relative JSON ledger from GET /v1/ledger/export
+    required: true
+  max-usd:
+    description: Non-negative spending limit in USD with up to four decimal places
+    required: true
+outputs:
+  status:
+    description: pass, fail, unverified or error
+    value: ${{ steps.check.outputs.status }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: "24.22.3"
+        package-manager-cache: false
+    - id: check
+      shell: bash
+      env:
+        NODE_OPTIONS: ""
+        NODE_PATH: ""
+        LEDGER_INPUT: ${{ inputs.input }}
+        LEDGER_LIMIT: ${{ inputs.max-usd }}
+      run: |
+        set -euo pipefail
+        node --permission --allow-fs-read="$GITHUB_ACTION_PATH/action" --allow-fs-read="$GITHUB_WORKSPACE" \
+          --allow-fs-write="$GITHUB_OUTPUT" --allow-fs-write="$GITHUB_STEP_SUMMARY" \
+          --disallow-code-generation-from-strings --disable-proto=throw "$GITHUB_ACTION_PATH/action/check.cjs"

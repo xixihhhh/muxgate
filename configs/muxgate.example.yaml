@@ -5,6 +5,7 @@ server:
   addr: "127.0.0.1:8787"
   public_url: ""          # Optional external URL prefix for /assets/<id>
   api_key: ""             # Optional Bearer / X-API-Key guard on /v1/*
+  api_keys: []            # Additional admin keys, or comma-separated MUXGATE_API_KEYS
   poll_interval: "1500ms"
   job_timeout: "10m"
   workers: 4
@@ -91,7 +92,14 @@ providers:
   replicate:
     base_url: "https://api.replicate.com"
     # api_key: set via REPLICATE_API_TOKEN
+  luma:
+    base_url: "https://api.lumalabs.ai"
+    api_keys: []          # LUMA_API_KEY or LUMA_API_KEYS
+  runway:
+    base_url: "https://api.dev.runwayml.com"
+    api_keys: []          # RUNWAY_API_SECRET or RUNWAY_API_SECRETS
   openai:
+    api_keys: []          # OPENAI_API_KEYS. Sora requires a separate compatible base URL.
     base_url: "https://api.openai.com" # Point to http://127.0.0.1:8880 for local Kokoro/CosyVoice TTS
     # api_key: set via OPENAI_API_KEY
   comfyui:

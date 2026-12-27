@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-27
+
+- Add Luma Dream Machine and Runway Gen-4 family jobs, digest-checked dry runs, offline HTTP fixtures and VCR replays. The legacy Sora adapter requires a compatible endpoint because the first-party service retired.
+- Rotate gateway and project credentials. Keep an upstream key bound to its asynchronous task throughout polling and cancellation.
+- Pause new submissions across restarts with an authenticated switch. Preserve accepted work, downloads and accounting.
+- Export project, model and UTC day costs from the WAL in CSV or JSON. Check a local ledger snapshot with a read-only Action.
+- Protect Prometheus scrapes and add cost attribution, terminal job labels, per-modality cache counters, provider latency quantiles and webhook failure counts. Use `muxgate_jobs_created_total` for all jobs including queued work.
+
 ## [0.5.0] - 2026-12-27
 
 - Sign in to the console with an in-memory gateway or project key. Unauthorized requests stop refreshing and close the event stream. API keys in query strings are no longer accepted.
@@ -73,7 +81,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - SHA-256 request deduplication cache preventing double-billed retries, pre-flight USD cost estimator, automatic provider fallback chains, local asset mirroring, embedded web dashboard, and native stdio MCP server.
 - Cross-platform static release binaries (`linux`/`darwin`/`windows`) and `<20MB` multi-stage Docker image.
 
-[Unreleased]: https://github.com/xixihhhh/muxgate/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/xixihhhh/muxgate/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/xixihhhh/muxgate/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/xixihhhh/muxgate/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/xixihhhh/muxgate/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/xixihhhh/muxgate/compare/v0.2.0...v0.3.0

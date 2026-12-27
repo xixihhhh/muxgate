@@ -46,7 +46,7 @@ Text LLM gateways (`LiteLLM`, `New-API`) were built for synchronous token stream
 4. **Burning live money in dev & CI**: Testing a video/image/TTS pipeline without VCR cassettes or deterministic dry-run outputs costs real cash on every CI commit.
 5. **Runaway agent loops & multi-tenant overruns**: One unguarded coding agent loop or unisolated project calling a flagship video model can drain $200 in 10 minutes.
 
-**MuxGate v0.5.0 runs as a single static Go binary (`CGO_ENABLED=0`, `<20MB` scratch Docker image, zero external DB, zero Node/Python runtime).**
+**MuxGate v0.6.0 runs as a single static Go binary (`CGO_ENABLED=0`, `<20MB` scratch Docker image, zero external DB, zero Node/Python runtime).**
 
 <p align="center">
   <img src="./docs/assets/demo.gif" alt="MuxGate 4-Tab Broadcast Media Routing Console live walkthrough — Jobs & Live SSE cache hit savings, live shot-manifest.json Batch run, Asset Vault & Telemetry/Webhooks" width="100%" />
@@ -55,12 +55,49 @@ Text LLM gateways (`LiteLLM`, `New-API`) were built for synchronous token stream
 
 ---
 
-## v0.5.0 reliability and operating limits
+## Freeze, rotate keys and export costs
+
+Use `MUXGATE_API_KEY` or a comma-separated `MUXGATE_API_KEYS` list for administrators. The matching YAML fields are `server.api_key` and `server.api_keys`. Use different random keys for every role. A gateway administrator can rotate project keys from **+ Project → Replace keys only**. The server accepts the complete replacement list as `api_keys` on `POST /v1/projects`. Omit both key fields to retain access or supply an empty array to revoke all project keys. New project records persist key digests. Protect prior data volumes because older records may include raw secrets.
+
+```sh
+base=http://127.0.0.1:8787
+auth="Authorization: Bearer $MUXGATE_API_KEY"
+curl -fsS -H "$auth" -X POST "$base/v1/admin/freeze"
+curl -fsS -H "$auth" "$base/v1/ledger/export?format=csv&project=studio&model=runway-gen4.5&date=2026-12-27" -o costs.csv
+curl -fsS -H "$auth" "$base/v1/ledger/export?format=json&from=2026-12-01&to=2026-12-31" -o ledger.json
+curl -fsS -H "$auth" "$base/metrics"
+curl -fsS -H "$auth" -X POST "$base/v1/admin/unfreeze"
+```
+
+- **Freeze submissions** in the console pauses all seven generation POST routes, including simulations, with HTTP 503 and `service_frozen`. Only a configured administrator can change this setting. It survives a restart. Workers also check before new provider attempts. Already accepted tasks keep polling and mirroring. Status, downloads, estimates, budget and ledger reads remain available. Use **Resume submissions** when ready. A freeze cannot recall a request already in flight.
+- **Export ledger** respects the selected project, model and UTC day. A project key sees only its own rows. The HTTP API also accepts inclusive `from` and `to` dates. See [OpenAPI](docs/openapi.yaml) for the CSV fields and JSON envelope. The ledger contains recorded charges at acceptance and separate savings or simulation flags. Reconcile estimates against supplier invoices. The [offline Action](action/README.md) checks an exported snapshot against a USD ceiling.
+- **Prometheus** uses text format 0.0.4. A keyless install exposes `GET /metrics` locally. When keys are configured, give the scraper a gateway admin key. Never put credentials in the URL.
+
+| Question | Metric or PromQL |
+| --- | --- |
+| Which jobs finished? | `muxgate_jobs_total{provider,modality,status}` counts final states. `muxgate_jobs_created_total` includes active jobs. |
+| Are lookups hitting cache? | `muxgate_cache_hit_ratio`, `muxgate_cache_hits_total{modality}` and `muxgate_cache_misses_total{modality}`. Older log entries use `unknown`. |
+| Which projects and models cost money? | `sum by (project,model) (increase(muxgate_usd_spent_total[24h]))`. Each series also has a provider label. See `muxgate_usd_saved_total{project}` for savings. |
+| How long do attempts take? | `muxgate_provider_latency_seconds{quantile="0.95"}` reports lifetime p95 by provider. The summary also includes p50, p99, sum and count. It excludes cache hits, replay, dry runs and budget rejections. |
+| Is work blocked or money held? | `muxgate_budget_rejections_total`, `muxgate_jobs_queued`, `muxgate_jobs_in_flight`, `muxgate_reserved_usd`, `muxgate_frozen` and `muxgate_webhook_failures_total`. |
+
+When upgrading, use `sum(muxgate_cache_hits_total)` and `sum(muxgate_cache_misses_total)` for totals across modalities. Use the JSON ledger for exact UTC date boundaries.
+
+## Video protocol fixtures
+
+Run `muxgate serve --mode dry-run` and submit the [six local examples](configs/video-dry-run.json) with `curl -fsS -H "$auth" -H "Content-Type: application/json" --data-binary @configs/video-dry-run.json "$base/v1/media/batches"`. Every example explicitly sets dry-run. The generated previews test the gateway and do not measure output quality.
+
+- [Luma Dream Machine v1](https://docs.lumalabs.ai/reference/creategeneration) accepts a prompt and optional HTTP(S) first frame. Use 5 or 9 seconds. [Deletion](https://docs.lumalabs.ai/reference/deletegeneration) is best effort.
+- [Runway](https://docs.dev.runwayml.com/api/) uses Gen-4.5 for text or first-frame generation. Gen-4 Turbo requires a frame. Choose 2–10 seconds. [Catalog rates](https://docs.dev.runwayml.com/guides/pricing/) are estimates, configurable per contract.
+- [OpenAI retired the Sora API on September 24, 2026](https://developers.openai.com/api/docs/deprecations/). The default host refuses new Sora orders without paid fallback. For an explicitly trusted compatible service, set its own `OPENAI_BASE_URL` and corresponding credentials. This setting also routes images and speech. Use 4, 8 or 12 seconds. The adapter posts multipart jobs, polls by ID and downloads authenticated content. A compatible service must implement active cancellation via DELETE for remote cancellation to work. Never assume a refund.
+- The three adapters accept `providers.<name>.api_keys` or comma-separated `LUMA_API_KEYS`, `RUNWAY_API_SECRETS`, `OPENAI_API_KEYS`. New submissions rotate through keys. Polls, downloads and cancellations keep their original key. Only safe poll requests retry transient HTTP failures, up to three times with backoff and Retry-After. The [contract fixtures](internal/provider/testdata/video-contracts.json) and VCR tests run without paid API access.
+
+## v0.6.0 reliability and operating limits
 
 - Check `GET /v1/capabilities` and `GET /v1/models?modality=video` before ordering. The former describes HTTP operations, the latter indicates provider configuration and single first-frame support. Neither creates a job or proves paid service availability. Unknown paths return 404 on preflight.
 - `POST /v1/videos` accepts JSON or multipart, e.g. `{"model":"mock-video","prompt":"Sunrise","seconds":"4","size":"1280x720"}`. Supply at most one `input_reference` file, image URL or project asset. Store the returned `id` immediately. Poll `GET /v1/videos/{id}`, then fetch `GET /v1/videos/{id}/content` when completed. Use `DELETE /v1/media/jobs/{id}` for cancellation. Other variants and multi-frame inputs are unsupported.
 - Check `X-MuxGate-Mode` on videos and images, including cached responses. Dry-run fixtures, VCR replays and the mock provider are simulations. Request `response_format: "b64_json"` for inline image bytes or `url` for a vault link.
-- Set `MUXGATE_API_KEY` or `server.api_key` to protect the API. Use Bearer or X-API-Key headers. Query-string secrets are rejected. Console keys stay in page memory and a 401 stops polling and events. Keep the listener private. Health, metrics and immutable `/assets/` links remain public to anyone with network access and the URL.
+- Set `MUXGATE_API_KEY` or `server.api_key` to protect the API. Use Bearer or X-API-Key headers. Query-string secrets are rejected. Console keys stay in page memory and a 401 stops polling and events. Keep the listener private. Health and immutable `/assets/` links remain public to anyone with network access and the URL.
 - Monitor `muxgate_jobs_queued`, `muxgate_jobs_in_flight` and `muxgate_reserved_usd`. A second process cannot open the same WAL directory. Give stdio a separate directory via `muxgate mcp --mode dry-run --data-dir .muxgate-mcp`.
 - Compose builds locally and runs as UID/GID 65532. Before upgrading an existing volume, back it up and confirm that this user can write to `/data`. Keep the backup for rollback.
 - Send an `Idempotency-Key` per order. Within one project, equivalent retries return the original job, including concurrent requests. Reusing a key with different generation inputs returns HTTP 409.
@@ -186,7 +223,7 @@ curl -i -s -X POST http://127.0.0.1:8787/v1/images/generations \
 
 ## MuxGate vs Alternatives
 
-| Capability | **MuxGate v0.5.0** | LiteLLM | New-API / One-API | Raw Vendor SDKs |
+| Capability | **MuxGate v0.6.0** | LiteLLM | New-API / One-API | Raw Vendor SDKs |
 | :--- | :---: | :---: | :---: | :---: |
 | Single static binary (zero DB server) | **Yes** | No (Python + DB) | Go + MySQL/PG | No |
 | **Drop-In OpenAI `/v1/images/generations` Proxy (`url` & `b64_json`, `n`, `X-MuxGate-Cache`)** | **Yes (1-line `baseURL`)** | Partial | Partial | OpenAI only |
@@ -211,7 +248,7 @@ flowchart LR
     HTTP --> Engine
     MCP --> Engine
 
-    subgraph Engine["MuxGate v0.5.0 Core Engine (Single Go Binary)"]
+    subgraph Engine["MuxGate v0.6.0 Core Engine (Single Go Binary)"]
         Tenant["1. Auth & Project Tenant<br/>Bearer Key · X-MuxGate-Project"]
         Cache["2. SHA-256 Content-Addressed Cache<br/>hit · asset_&lt;sha256&gt; refs · +saved_usd"]
         Budget["3. Hard USD Circuit Breaker<br/>Per-Project Daily / Monthly / Per-Job / Batch Cap"]
@@ -223,7 +260,7 @@ flowchart LR
         Cache -->|Hit| Vault
     end
 
-    Batch --> Providers["10 Built-in Adapters<br/>Seedance · Kling · Wan · MiniMax · Veo<br/>Fal · Replicate · OpenAI · ComfyUI · Mock"]
+    Batch --> Providers["12 Built-in Adapters<br/>Seedance · Kling · Wan · MiniMax · Veo<br/>Luma · Runway · Fal · Replicate · OpenAI · ComfyUI · Mock"]
 ```
 
 ---
@@ -245,11 +282,11 @@ scoop install xixihhhh/muxgate
 muxgate serve --mode dry-run
 
 # Option C: Go install (Go 1.24+)
-go install github.com/xixihhhh/muxgate/cmd/muxgate@v0.5.0
+go install github.com/xixihhhh/muxgate/cmd/muxgate@v0.6.0
 muxgate serve --mode dry-run
 
 # Option D: Docker Compose (build from source)
-git clone --branch v0.5.0 https://github.com/xixihhhh/muxgate.git
+git clone --branch v0.6.0 https://github.com/xixihhhh/muxgate.git
 cd muxgate
 docker compose up --build
 ```
@@ -308,7 +345,7 @@ Both SDKs ship right in this repo with **zero third-party dependencies**, the un
 
 ---
 
-## 10 Built-in Provider Adapters
+## 12 Built-in Provider Adapters
 
 Every adapter is pure Go, cleanly tested with `httptest.Server`, and configured solely via environment variables or `muxgate.yaml`:
 
@@ -321,7 +358,9 @@ Every adapter is pure Go, cleanly tested with `httptest.Server`, and configured 
 | **`veo`** | Video | `veo-3.1` (Google Gemini Long-Running Ops) | `GEMINI_API_KEY` |
 | **`fal`** | Video, Image | `fal-kling-v3`, `fal-flux-pro` (Queue API) | `FAL_KEY` |
 | **`replicate`** | Video | `replicate-wan-2.5` (Predictions API) | `REPLICATE_API_TOKEN` |
-| **`openai`** | Image, Audio | `gpt-image-1`, `openai-tts-1` (works with local Kokoro/CosyVoice via `OPENAI_BASE_URL`) | `OPENAI_API_KEY` |
+| **`luma`** | Video | `luma-ray-2`, `luma-ray-flash-2` (Dream Machine v1 compatibility) | `LUMA_API_KEY` |
+| **`runway`** | Video | `runway-gen4.5`, `runway-gen4-turbo` | `RUNWAY_API_SECRET` |
+| **`openai`** | Image, Audio, Video | `gpt-image-1`, `openai-tts-1`, legacy `sora-2` and `sora-2-pro` via a compatible service | `OPENAI_API_KEY` |
 | **`comfyui`** | Video, Image | `comfyui/wan2.1`, `comfyui/flux-dev` (local `/prompt` + `/history` + `/view`) | None (`COMFYUI_URL`) |
 | **`mock`** | Video, Image, Audio | `mock-video`, `mock-image`, `mock-audio` | None (built-in) |
 
@@ -331,7 +370,7 @@ Every adapter is pure Go, cleanly tested with `httptest.Server`, and configured 
 
 ## Built-in Native MCP Server
 
-Download the [v0.5.0 binary](https://github.com/xixihhhh/muxgate/releases/tag/v0.5.0), verify its archive against `SHA256SUMS.txt`, and place the executable on your PATH. Run `muxgate mcp` inside the **exact same Go binary** — zero Node.js, zero Python, zero extra dependencies.
+Download the [v0.6.0 binary](https://github.com/xixihhhh/muxgate/releases/tag/v0.6.0), verify its archive against `SHA256SUMS.txt`, and place the executable on your PATH. Run `muxgate mcp` inside the **exact same Go binary** — zero Node.js, zero Python, zero extra dependencies.
 
 ```json
 {
@@ -387,6 +426,8 @@ Full OpenAPI 3.1 schema: [`docs/openapi.yaml`](./docs/openapi.yaml) (also served
 | `GET /v1/events` · `GET /v1/providers/stats` · `GET /v1/webhooks/deliveries` | Real-time SSE stream, per-provider P50/P95 telemetry & HMAC-SHA256 webhook delivery ledger |
 | `POST /v1/media/estimate` · `GET /v1/models` · `GET /v1/providers` | Pre-flight cost estimation, model catalog & fallback route inspection |
 | `POST /v1/images/generations` · `POST /v1/videos/generations` · `POST /v1/audio/speech` | Drop-in OpenAI-compatible proxy (`url` & `b64_json`, `n`, `size`, `quality`, `style`, `X-MuxGate-Cache` & OpenAI error JSON) |
+| `POST /v1/admin/freeze` · `POST /v1/admin/unfreeze` | Persist or lift the global submission pause with a gateway admin key |
+| `GET /v1/ledger/export` | Project-scoped CSV or JSON costs and savings |
 | `GET /openapi.yaml` · `GET /healthz` · `GET /metrics` · `GET /` | OpenAPI 3.1 spec, liveness probe, Prometheus exposition metrics & embedded 4-Tab Console |
 
 ---

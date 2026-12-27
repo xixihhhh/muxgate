@@ -168,16 +168,10 @@ func (s *Server) handleOpenAIImage(w http.ResponseWriter, r *http.Request) {
 	projectID := s.requestOpenAIProjectID(r, body.ProjectID, body.User)
 
 	// Enforce per-project API key even when project was selected via body.project_id or body.user.
-	if _, authedProj := r.Context().Value(ctxProjectKey).(string); !authedProj {
-		globalKey := strings.TrimSpace(s.engine.Config().Server.APIKey)
-		token := extractBearerToken(r)
-		if globalKey == "" || token != globalKey {
-			if proj, ok := s.engine.Store().GetProject(projectID); ok && proj.APIKey != "" && token != proj.APIKey {
-				s.openaiImageErrors.Add(1)
-				writeOpenAIError(w, http.StatusUnauthorized, "authentication_error", "unauthorized", nil, "missing or invalid project Bearer key")
-				return
-			}
-		}
+	if !s.canAccessProject(r, projectID) {
+		s.openaiImageErrors.Add(1)
+		writeOpenAIError(w, http.StatusUnauthorized, "authentication_error", "unauthorized", nil, "missing or invalid project Bearer key")
+		return
 	}
 
 	job, err := s.engine.Submit(r.Context(), media.JobRequest{
@@ -320,6 +314,10 @@ func (s *Server) absoluteAssetURL(r *http.Request, a media.Asset) string {
 }
 
 func (s *Server) writeOpenAIEngineError(w http.ResponseWriter, err error) {
+	if errors.Is(err, store.ErrFrozen) {
+		frozenError(w)
+		return
+	}
 	var be *budget.ExceededError
 	if errors.As(err, &be) {
 		code := http.StatusPaymentRequired

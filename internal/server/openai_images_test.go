@@ -578,9 +578,10 @@ func TestOpenAIImagesPrometheusMetrics(t *testing.T) {
 	metrics := string(metricsRaw)
 
 	for _, expected := range []string{
-		"muxgate_jobs_total 2",
-		"muxgate_cache_misses_total 1",
-		"muxgate_cache_hits_total 1",
+		"muxgate_jobs_created_total 2",
+		`muxgate_jobs_total{provider="openai",modality="image",status="succeeded"} 2`,
+		`muxgate_cache_misses_total{modality="image"} 1`,
+		`muxgate_cache_hits_total{modality="image"} 1`,
 		"muxgate_saved_usd_total 0.0420",
 		"muxgate_budget_rejections_total 1",
 		"muxgate_dry_run_jobs_total 1",

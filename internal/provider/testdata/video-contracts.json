@@ -1,0 +1,21 @@
+[
+  {
+    "provider": "luma", "model": "luma-ray-2", "cost": 1,
+    "create": "/dream-machine/v1/generations/video", "image": "/dream-machine/v1/generations/video",
+    "task": "/dream-machine/v1/generations/job-001",
+    "waiting": {"state":"dreaming"}, "failed": {"state":"failed","failure_reason":"rejected"},
+    "ready": {"state":"completed","assets":{"video":"https://example.invalid/result.mp4"}}
+  },
+  {
+    "provider": "runway", "model": "runway-gen4.5", "cost": 0.6,
+    "create": "/v1/text_to_video", "image": "/v1/image_to_video", "task": "/v1/tasks/job-001",
+    "waiting": {"status":"PENDING"}, "failed": {"status":"FAILED","failure":"rejected"},
+    "ready": {"status":"SUCCEEDED","output":["https://example.invalid/result.mp4"]}
+  },
+  {
+    "provider": "openai", "model": "sora-2", "cost": 0.4,
+    "create": "/v1/videos", "image": "/v1/videos", "task": "/v1/videos/job-001",
+    "waiting": {"status":"in_progress"}, "failed": {"status":"failed","error":{"message":"rejected"}},
+    "ready": {"status":"completed"}
+  }
+]

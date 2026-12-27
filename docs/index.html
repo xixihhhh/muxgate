@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>muxgate — Open-Source Async Multimodal Media Gateway</title>
-<meta name="description" content="One local gateway for AI video, image & audio models (Seedance, Kling, Wan, MiniMax, Veo, Fal, Replicate, OpenAI, ComfyUI). Single Go binary with drop-in OpenAI /v1/images/generations proxy, SHA-256 cache, shot-manifest.json batch engine, HMAC webhooks, multi-project quotas, Asset Vault, live SSE, OpenAPI 3.1, zero-dep TS/Python SDKs & 10-tool stdio MCP." />
+<meta name="description" content="One local gateway for AI video, image & audio models (Seedance, Kling, Wan, MiniMax, Veo, Luma, Runway, Fal, Replicate, OpenAI, ComfyUI). Single Go binary with drop-in OpenAI /v1/images/generations proxy, SHA-256 cache, shot-manifest.json batch engine, HMAC webhooks, multi-project quotas, Asset Vault, live SSE, OpenAPI 3.1, zero-dep TS/Python SDKs & 10-tool stdio MCP." />
 <meta property="og:title" content="muxgate — One Local Gateway for AI Video, Image & Audio" />
 <meta property="og:description" content="Drop-in OpenAI /v1/images/generations proxy + stop double-billing retried video jobs and chasing expired CDN links. Single Go binary with SHA-256 cache, shot-manifest.json batch matrix, HMAC webhooks, multi-project quotas, live SSE & 10-tool stdio MCP." />
 <meta property="og:image" content="https://xixihhhh.github.io/muxgate/assets/social-preview.png" />
@@ -399,11 +399,11 @@
       <div class="hero-main">
         <div class="eyebrow"><span class="dot-sig"></span>Single Go Binary · MIT · 10-Tool Native MCP · OpenAPI 3.1</div>
         <h1>One local gateway for AI <span class="signal">video</span>, image &amp; audio.</h1>
-        <p class="hero-sub">Drop-in OpenAI-compatible <code>/v1/images/generations</code> proxy (1-line <code>baseURL</code> swap) plus async video &amp; audio routing for Seedance, Kling, Wan, Veo, and Fal. SHA-256 cache, <code>shot-manifest.json</code> batch matrix engine, HMAC-SHA256 webhooks, multi-project quotas, Asset Vault, and live SSE in one zero-dependency binary.</p>
+        <p class="hero-sub">Drop-in OpenAI-compatible <code>/v1/images/generations</code> proxy (1-line <code>baseURL</code> swap) plus async video &amp; audio routing for Seedance, Kling, Luma, Runway, and more. Pause new submissions, keep accepted jobs running and export project costs in one local console.</p>
         <div class="hero-actions">
           <a class="btn btn-solid" href="#quickstart">Start in 10 Seconds</a>
           <a class="btn" href="#calculator">Savings Calculator</a>
-          <a class="btn" href="https://github.com/xixihhhh/muxgate/releases/latest">Releases v0.5.0</a>
+          <a class="btn" href="https://github.com/xixihhhh/muxgate/releases/latest">Releases v0.6.0</a>
         </div>
         <div class="cmd-bar">
           <code><span class="prompt-sym">$</span>brew install xixihhhh/tap/muxgate &amp;&amp; muxgate serve --mode dry-run</code>
@@ -412,7 +412,7 @@
       </div>
 
       <aside class="hero-spec">
-        <div class="spec-hdr"><span>Hardware Spec</span><span>v0.5.0</span></div>
+        <div class="spec-hdr"><span>Hardware Spec</span><span>v0.6.0</span></div>
         <div class="spec-list">
           <div class="spec-row"><span class="spec-k">Static Binary</span><span class="spec-v">CGO=0</span></div>
           <div class="spec-row"><span class="spec-k">OpenAI Proxy</span><span class="spec-v">1-Line baseURL</span></div>
@@ -455,12 +455,12 @@
       <div class="bento-cell">
         <div class="bento-idx">03 / Multi-Project</div>
         <h3>Isolated Quotas &amp; Auth</h3>
-        <p>Scope requests via <code>X-MuxGate-Project</code> and optional Bearer keys with isolated daily/monthly USD caps, HTTP 402 breakers &amp; savings ledgers.</p>
+        <p>Rotate project keys and cap daily spending. Use the <a href="https://github.com/xixihhhh/muxgate#freeze-rotate-keys-and-export-costs">admin controls</a> to pause submissions or export CSV and JSON ledgers.</p>
       </div>
       <div class="bento-cell">
         <div class="bento-idx">04 / Live Signals</div>
         <h3>SSE, Telemetry &amp; HMAC Hooks</h3>
-        <p>Stream <code>/v1/events</code> live, track per-provider P50/P95 latency &amp; fallback recoveries, and dispatch HMAC-SHA256 webhooks with 3x exponential retry.</p>
+        <p>Stream <code>/v1/events</code>, monitor provider p50, p95 and p99 latency in Prometheus, and reconcile project costs by model and day.</p>
       </div>
     </div>
   </section>
@@ -579,7 +579,7 @@
   </section>
 
   <footer>
-    <span>MIT LICENSE · MUXGATE v0.5.0 · BUILT IN GO · OPENAPI 3.1</span>
+    <span>MIT LICENSE · MUXGATE v0.6.0 · BUILT IN GO · OPENAPI 3.1</span>
     <span><a href="https://github.com/xixihhhh/muxgate">github.com/xixihhhh/muxgate</a> · <a href="./openapi.yaml">openapi.yaml</a> · <a href="https://github.com/xixihhhh">xixihhhh</a></span>
   </footer>
 </div>
@@ -678,7 +678,7 @@ brew install xixihhhh/tap/muxgate
 scoop bucket add xixihhhh https://github.com/xixihhhh/scoop-bucket && scoop install xixihhhh/muxgate
 
 # Or Go install (Go 1.24+) & launch zero-key dry-run 4-Tab Broadcast Console (http://127.0.0.1:8787)
-go install github.com/xixihhhh/muxgate/cmd/muxgate@v0.5.0
+go install github.com/xixihhhh/muxgate/cmd/muxgate@v0.6.0
 muxgate serve --mode dry-run
 
 # Pre-flight cross-provider price estimate

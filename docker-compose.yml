@@ -14,6 +14,7 @@ services:
       MUXGATE_ADDR: "0.0.0.0:8787"
       MUXGATE_DATA_DIR: "/data"
       MUXGATE_API_KEY: "${MUXGATE_API_KEY:-}"
+      MUXGATE_API_KEYS: "${MUXGATE_API_KEYS:-}"
       # Switch to "live" or "vcr" once provider API keys are configured
       MUXGATE_MODE: "${MUXGATE_MODE:-dry-run}"
       MUXGATE_BUDGET_DAILY_USD: "${MUXGATE_BUDGET_DAILY_USD:-50}"
@@ -28,7 +29,13 @@ services:
       GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
       FAL_KEY: "${FAL_KEY:-}"
       REPLICATE_API_TOKEN: "${REPLICATE_API_TOKEN:-}"
+      LUMA_API_KEY: "${LUMA_API_KEY:-}"
+      LUMA_API_KEYS: "${LUMA_API_KEYS:-}"
+      RUNWAY_API_SECRET: "${RUNWAY_API_SECRET:-}"
+      RUNWAY_API_SECRETS: "${RUNWAY_API_SECRETS:-}"
       OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
+      OPENAI_API_KEYS: "${OPENAI_API_KEYS:-}"
+      OPENAI_BASE_URL: "${OPENAI_BASE_URL:-}"
       COMFYUI_URL: "${COMFYUI_URL:-http://host.docker.internal:8188}"
     volumes:
       - muxgate_data:/data

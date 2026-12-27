@@ -586,6 +586,30 @@
   #access-form .actions { display: flex; gap: 10px; margin-top: 18px; }
   #access-form .btn { justify-content: center; flex: 1; height: 35px; }
   @media (max-width: 1140px) { .topbar { height: auto; padding-block: 12px; flex-wrap: wrap; } .top-actions, .brand-cluster { flex-wrap: wrap; } }
+  .operations { display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:12px 20px;border-bottom:1px solid var(--hairline);background:var(--surface); }
+  .operations .cluster { display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0; }
+  .operations .state { display:inline-flex;align-items:center;gap:9px;font-weight:500;font-size:12px; }
+  .operations #ledger-date { color-scheme:dark; min-width:0; }
+  .operations .proj-select { background:var(--bg); }
+  .operations.frozen { background:#24191a; }
+  .operations.frozen .state { color:#fca5a5; }
+  .btn:disabled { opacity:.48;cursor:not-allowed }
+  #ops-message { font-size:12px;color:var(--ink-2); }
+  #ops-message:empty { display:none; }
+  @media(max-width:680px) {
+    .operations { padding:12px 14px;gap:10px; }
+    .operations .cluster { width:100%; }
+    .operations #ledger-controls { display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+    .operations .proj-select,.operations .btn { width:100%;max-width:none;min-width:0;height:36px;justify-content:center; }
+    .operations #toggle-freeze { width:auto;margin-left:auto; }
+    .topbar { padding-inline:14px; }
+    .top-actions { min-width:0;max-width:100%; }
+    .brand-cluster { gap:8px; }
+    .cell { padding-inline:12px; }
+    .cell-hdr,.cell-foot { flex-wrap:wrap; }
+    .workspace,.workspace-half,.pane,.console,.tab-panel { min-width:0;max-width:100%; }
+    .pane { overflow-x:auto; }
+  }
 </style>
 </head>
 <body>
@@ -618,7 +642,7 @@
           <circle cx="19.5" cy="12" r="2.5" fill="#F97316"/>
         </svg>
         <span>muxgate</span>
-        <span id="version-badge" class="brand-ver">0.5.0</span>
+        <span id="version-badge" class="brand-ver">0.6.0</span>
       </div>
       <span class="v-sep"></span>
       <span class="mode-led"><span id="mode-dot" class="led led-off"></span><span id="mode-text">—</span></span>
@@ -632,12 +656,26 @@
       </select>
       <button id="create-project" class="btn" onclick="openProjectDrawer()">+ Project</button>
       <a class="btn" href="/openapi.yaml" target="_blank">OpenAPI</a>
-      <a class="btn" href="/metrics" target="_blank">Metrics</a>
+      <button class="btn" type="button" id="metrics-file" onclick="downloadReport('metrics')">Metrics</button>
       <button class="btn" onclick="refreshAll(); if (!stream) connectSSE()">Refresh</button>
       <button class="btn" id="access-toggle" onclick="signOut()">Sign out</button>
-      <button class="btn btn-solid" onclick="openDrawer()">+ Run Dry-Run</button>
+      <button class="btn btn-solid" data-submit onclick="openDrawer()">+ Run Dry-Run</button>
     </div>
   </header>
+
+  <section class="operations" id="operations" aria-label="Submissions and costs" hidden>
+    <div class="cluster">
+      <span class="state" role="status"><span class="led" id="intake-dot"></span><span id="intake-state"></span></span>
+      <button type="button" id="toggle-freeze" class="btn btn-danger" onclick="toggleIntake()" hidden>Freeze submissions</button>
+      <span id="ops-message" role="status"></span>
+    </div>
+    <div class="cluster" id="ledger-controls" hidden>
+      <select id="ledger-model" class="proj-select" aria-label="Ledger model"><option value="">All models</option></select>
+      <input type="date" id="ledger-date" class="proj-select" aria-label="Ledger date in UTC" title="UTC date. Leave blank for all dates.">
+      <select id="ledger-format" class="proj-select" aria-label="Ledger format"><option value="csv">CSV</option><option value="json">JSON</option></select>
+      <button class="btn" type="button" id="ledger-export" onclick="downloadReport('ledger')">Export ledger</button>
+    </div>
+  </section>
 
   <!-- 4-Column Shared-Hairline Telemetry Ledger Strip -->
   <section class="telemetry-strip">
@@ -814,7 +852,7 @@
             <textarea id="b-manifest-json" class="code-editor"></textarea>
           </div>
           <div style="display:flex;align-items:center;gap:8px">
-            <button class="btn btn-solid" style="height:34px;padding:0 16px" onclick="runManifestBatch()">Run Manifest Batch</button>
+            <button class="btn btn-solid" style="height:34px;padding:0 16px" data-submit onclick="runManifestBatch()">Run Manifest Batch</button>
             <button class="btn" style="height:34px" onclick="resetSampleManifest()">Load 4-Shot Sample</button>
             <span id="batch-run-status" class="pane-meta" style="margin-left:auto"></span>
           </div>
@@ -992,8 +1030,8 @@
       </div>
 
       <div style="display:flex;gap:8px">
-        <button class="btn btn-solid" style="flex:1;justify-content:center;height:34px" onclick="submitJob(false)">Submit Job</button>
-        <button class="btn" style="flex:1;justify-content:center;height:34px" onclick="submitJob(true)">Repeat (Cache Hit)</button>
+        <button class="btn btn-solid" style="flex:1;justify-content:center;height:34px" data-submit onclick="submitJob(false)">Submit Job</button>
+        <button class="btn" style="flex:1;justify-content:center;height:34px" data-submit onclick="submitJob(true)">Repeat (Cache Hit)</button>
       </div>
 
       <div id="submit-feedback" class="est-box mono" style="display:none;font-size:11px;white-space:pre-wrap;color:var(--ink-2)"></div>
@@ -1041,6 +1079,11 @@
         <label>Optional Webhook HMAC Secret</label>
         <input id="p-secret" type="password" placeholder="whsec_..." />
       </div>
+      <div class="field" id="project-credentials" hidden>
+        <label for="p-keys">Replace project keys</label>
+        <input type="password" id="p-keys" autocomplete="new-password" spellcheck="false" placeholder="Comma-separated keys. Blank keeps existing keys.">
+        <button type="button" class="btn" onclick="createProject(true)">Replace keys only</button>
+      </div>
       <button class="btn btn-solid" style="height:34px;justify-content:center" onclick="createProject()">Create / Update Project</button>
       <div id="proj-feedback" class="est-box mono" style="display:none;font-size:11px;white-space:pre-wrap;color:var(--ink-2)"></div>
       <div class="pane-title" style="margin-top:6px">Active Project Quotas</div>
@@ -1053,7 +1096,7 @@
 const PROVIDER_LABELS = {
   comfyui: 'ComfyUI', fal: 'Fal.ai', kling: 'Kling', minimax: 'MiniMax',
   mock: 'Mock', openai: 'OpenAI', replicate: 'Replicate', seedance: 'Seedance',
-  veo: 'Veo', wan: 'Wan'
+  veo: 'Veo', wan: 'Wan', luma: 'Luma', runway: 'Runway'
 };
 const SAMPLE_MANIFEST = {
   schema_version: "1.0",
@@ -1168,6 +1211,11 @@ async function signIn(key) {
     // Probe once before starting the dashboard fan-out or a long-lived stream.
     const caps = await fetchJSON('/v1/capabilities');
     if (session !== active) return;
+    active.admin = caps.admin;
+    document.getElementById('project-credentials').hidden = !caps.admin;
+    active.canExport = caps.ledger_export;
+    document.getElementById('metrics-file').hidden = !caps.metrics;
+    showIntake(caps.frozen);
     currentProject = caps.project_id || '';
     document.getElementById('project-filter').disabled = !!currentProject;
     document.getElementById('create-project').hidden = !!currentProject;
@@ -1292,13 +1340,83 @@ function onProjectFilterChange() {
   refreshAll();
 }
 
+function showIntake(frozen) {
+  if (!session) return;
+  session.frozen = frozen;
+  const bar = document.getElementById('operations');
+  bar.hidden = !session.canExport && !frozen;
+  bar.classList.toggle('frozen', frozen);
+  document.getElementById('intake-dot').className = 'led ' + (frozen ? 'led-crimson' : 'led-emerald');
+  document.getElementById('intake-state').textContent = frozen ? 'Submissions frozen' : 'Accepting jobs';
+  const btn = document.getElementById('toggle-freeze');
+  btn.hidden = !session.admin;
+  btn.textContent = frozen ? 'Resume submissions' : 'Freeze submissions';
+  btn.classList.toggle('btn-danger', !frozen);
+  btn.setAttribute('aria-pressed', String(frozen));
+  document.getElementById('ledger-controls').hidden = !session.canExport;
+  document.querySelectorAll('[data-submit]').forEach(el => el.disabled = frozen);
+}
+
+async function toggleIntake() {
+  const active = session;
+  if (!active?.admin || active.changing) return;
+  const button = document.getElementById('toggle-freeze');
+  const message = document.getElementById('ops-message');
+  button.disabled = active.changing = true;
+  message.textContent = 'Saving…';
+  try {
+    const result = await fetchJSON('/v1/admin/' + (active.frozen ? 'unfreeze' : 'freeze'), {method:'POST'});
+    if (session !== active) return;
+    refreshId++;
+    showIntake(result.frozen);
+    message.textContent = result.frozen ? 'Accepted jobs can finish.' : '';
+  } catch (e) {
+    if (session === active) message.textContent = e.message || 'Unable to change submission settings.';
+  } finally {
+    button.disabled = active.changing = false;
+  }
+}
+
+async function downloadReport(type) {
+  const active = session;
+  const message = document.getElementById('ops-message');
+  const ledger = type === 'ledger';
+  const button = document.getElementById(ledger ? 'ledger-export' : 'metrics-file');
+  if (!active || button.disabled) return;
+  const format = document.getElementById('ledger-format').value;
+  const query = new URLSearchParams({format});
+  if (currentProject) query.set('project', currentProject);
+  for (const name of ['model','date']) {
+    const value = document.getElementById('ledger-'+name).value;
+    if (value) query.set(name, value);
+  }
+  button.disabled = true;
+  try {
+    const response = await request(ledger ? '/v1/ledger/export?' + query : '/metrics');
+    if (!response.ok) throw new Error('Could not download this report. Check your filters.');
+    const data = await response.blob();
+    if (session !== active) return;
+    const url = URL.createObjectURL(data);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = ledger ? 'muxgate-ledger.' + format : 'muxgate-metrics.txt';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    message.textContent = ledger ? 'Ledger downloaded.' : 'Metrics downloaded.';
+  } catch (e) {
+    if (session === active) message.textContent = e.message || 'Download failed.';
+  } finally {
+    button.disabled = false;
+  }
+}
+
 async function refreshAll() {
   if (!session) return;
   const id = ++refreshId;
   const projQS = currentProject ? ('&project=' + encodeURIComponent(currentProject)) : '';
   const projOnlyQS = currentProject ? ('?project=' + encodeURIComponent(currentProject)) : '';
   try {
-    const [health, budget, provs, jobsResp, modelsResp, projResp, batchesResp, assetsResp, statsResp, whResp] = await Promise.all([
+    const [health, budget, provs, jobsResp, modelsResp, projResp, batchesResp, assetsResp, statsResp, whResp, caps] = await Promise.all([
       fetchJSON('/healthz'),
       fetchJSON('/v1/budget' + projOnlyQS),
       fetchJSON('/v1/providers'),
@@ -1308,13 +1426,15 @@ async function refreshAll() {
       fetchJSON('/v1/media/batches?limit=25' + projQS),
       fetchJSON('/v1/assets?limit=60' + projQS),
       fetchJSON('/v1/providers/stats' + projOnlyQS),
-      fetchJSON('/v1/webhooks/deliveries?limit=40' + projQS)
+      fetchJSON('/v1/webhooks/deliveries?limit=40' + projQS),
+      fetchJSON('/v1/capabilities')
     ]);
 
     if (!session || id !== refreshId) return;
     if (![budget.daily_spent_usd, budget.reserved_usd, budget.daily_limit_usd, budget.daily_remaining_usd].every(Number.isFinite)) throw new Error('Budget unavailable');
+    if (!session.changing) showIntake(caps.frozen);
     gatewayMode = health.mode;
-    document.getElementById('version-badge').textContent = health.version || '0.5.0';
+    document.getElementById('version-badge').textContent = health.version || '0.6.0';
     document.getElementById('mode-text').textContent = gatewayMode.toUpperCase();
     document.getElementById('mode-dot').className = 'led ' + (gatewayMode === 'live' ? 'led-emerald' : 'led-signal');
 
@@ -1371,6 +1491,8 @@ async function refreshAll() {
 
     if (!allModels.length && modelsResp.data) {
       allModels = modelsResp.data;
+      const selector = document.getElementById('ledger-model');
+      for (const m of allModels) selector.add(new Option(m.id, m.id));
       syncModelsByModality();
     }
   } catch {
@@ -1818,7 +1940,11 @@ function openDrawer() {
 }
 function closeDrawer() { document.getElementById('drawer-backdrop').classList.remove('open'); }
 function openProjectDrawer() { document.getElementById('proj-backdrop').classList.add('open'); }
-function closeProjectDrawer() { document.getElementById('proj-backdrop').classList.remove('open'); }
+function closeProjectDrawer() {
+  document.getElementById('proj-backdrop').classList.remove('open');
+  document.getElementById('p-keys').value = '';
+  document.getElementById('p-secret').value = '';
+}
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeDrawer(); closeProjectDrawer(); } });
 
 function syncModelsByModality() {
@@ -1896,15 +2022,24 @@ async function submitJob(repeat) {
   } catch (e) { fb.textContent = 'Blocked: ' + e.message; }
 }
 
-async function createProject() {
+async function createProject(keysOnly = false) {
   const fb = document.getElementById('proj-feedback');
   fb.style.display = 'block';
   try {
+    const keyInput = document.getElementById('p-keys');
+    const keys = session?.admin && keyInput.value.trim() ? keyInput.value.split(',').map(k => k.trim()) : undefined;
+    const id = document.getElementById('p-id').value.trim();
+    if (keysOnly && (!keys || !projectsCache.some(p => p.id === id))) {
+      fb.textContent = 'Enter an existing project ID and the complete list of new keys.';
+      return;
+    }
+    keyInput.value = '';
     const res = await fetchJSON('/v1/projects', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({
-        id: document.getElementById('p-id').value.trim(),
+      body: JSON.stringify(keysOnly ? {id, api_keys: keys} : {
+        id,
+        api_keys: keys,
         name: document.getElementById('p-name').value.trim(),
         daily_limit_usd: Number(document.getElementById('p-daily').value || 0),
         monthly_limit_usd: Number(document.getElementById('p-monthly').value || 0),
@@ -1913,7 +2048,8 @@ async function createProject() {
         webhook_secret: document.getElementById('p-secret').value.trim() || undefined
       })
     });
-    fb.textContent = 'Saved project: ' + res.id + ' (daily cap ' + fmtUSD(res.daily_limit_usd) + ')';
+    document.getElementById('p-secret').value = '';
+    fb.textContent = 'Saved ' + res.id + ' · ' + fmtUSD(res.daily_limit_usd) + ' per day' + (keys ? ' · Keys replaced' : '');
     await refreshAll();
   } catch (e) { fb.textContent = 'Error: ' + e.message; }
 }

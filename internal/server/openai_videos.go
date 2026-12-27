@@ -23,6 +23,8 @@ import (
 func (s *Server) handleCapabilities(w http.ResponseWriter, r *http.Request) {
 	project, _ := r.Context().Value(ctxProjectKey).(string)
 	writeJSON(w, http.StatusOK, map[string]any{
+		"metrics": s.admin(r) || (!s.engine.Config().Server.RequiresKey() && !s.engine.Store().HasProjectKeys()),
+		"admin":   s.admin(r), "frozen": s.engine.Store().Frozen(), "ledger_export": s.admin(r) || project != "",
 		"object": "muxgate.capabilities", "mode": s.engine.Config().Mode, "project_id": project,
 		"video": map[string]any{
 			"create": "/v1/videos", "retrieve": "/v1/videos/{id}", "content": "/v1/videos/{id}/content",

@@ -10,10 +10,16 @@ type Project struct {
 	MonthlyLimitUSD float64   `json:"monthly_limit_usd"`
 	PerJobLimitUSD  float64   `json:"per_job_limit_usd"`
 	APIKey          string    `json:"api_key,omitempty"`
+	APIKeys         []string  `json:"api_keys,omitempty"`
+	KeyDigests      []string  `json:"-"`
 	WebhookURL      string    `json:"webhook_url,omitempty"`
 	WebhookSecret   string    `json:"webhook_secret,omitempty"`
 	CreatedAt       time.Time `json:"created_at"`
 	UpdatedAt       time.Time `json:"updated_at"`
+}
+
+func (p *Project) HasKey() bool {
+	return p.APIKey != "" || len(p.APIKeys) > 0 || len(p.KeyDigests) > 0
 }
 
 // ProjectSummary combines project configuration with its live isolated budget & savings telemetry.

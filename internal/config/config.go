@@ -36,12 +36,13 @@ type WebhookConfig struct {
 }
 
 type ServerConfig struct {
-	Addr         string `yaml:"addr" json:"addr"`
-	PublicURL    string `yaml:"public_url" json:"public_url"`
-	APIKey       string `yaml:"api_key" json:"api_key"`
-	PollInterval string `yaml:"poll_interval" json:"poll_interval"`
-	JobTimeout   string `yaml:"job_timeout" json:"job_timeout"`
-	Workers      int    `yaml:"workers" json:"workers"`
+	Addr         string   `yaml:"addr" json:"addr"`
+	PublicURL    string   `yaml:"public_url" json:"public_url"`
+	APIKey       string   `yaml:"api_key" json:"-"`
+	APIKeys      []string `yaml:"api_keys" json:"-"`
+	PollInterval string   `yaml:"poll_interval" json:"poll_interval"`
+	JobTimeout   string   `yaml:"job_timeout" json:"job_timeout"`
+	Workers      int      `yaml:"workers" json:"workers"`
 }
 
 type PricingConfig struct {
@@ -92,10 +93,11 @@ type FallbackRoute struct {
 }
 
 type ProviderEntry struct {
-	APIKey    string `yaml:"api_key" json:"-"`
-	SecretKey string `yaml:"secret_key" json:"-"`
-	BaseURL   string `yaml:"base_url" json:"base_url"`
-	Timeout   string `yaml:"timeout" json:"timeout"`
+	APIKeys   []string `yaml:"api_keys" json:"-"`
+	APIKey    string   `yaml:"api_key" json:"-"`
+	SecretKey string   `yaml:"secret_key" json:"-"`
+	BaseURL   string   `yaml:"base_url" json:"base_url"`
+	Timeout   string   `yaml:"timeout" json:"timeout"`
 }
 
 // Default returns a safe, zero-key-ready configuration.
@@ -152,6 +154,8 @@ func Default() *Config {
 			"veo":       {BaseURL: "https://generativelanguage.googleapis.com"},
 			"fal":       {BaseURL: "https://queue.fal.run"},
 			"replicate": {BaseURL: "https://api.replicate.com"},
+			"luma":      {BaseURL: "https://api.lumalabs.ai"},
+			"runway":    {BaseURL: "https://api.dev.runwayml.com"},
 			"openai":    {BaseURL: "https://api.openai.com"},
 			"comfyui":   {BaseURL: "http://127.0.0.1:8188"},
 			"mock":      {BaseURL: "local://mock"},
@@ -185,6 +189,9 @@ func (c *Config) applyEnv() {
 	}
 	if v := os.Getenv("MUXGATE_API_KEY"); v != "" {
 		c.Server.APIKey = v
+	}
+	if v := os.Getenv("MUXGATE_API_KEYS"); v != "" {
+		c.Server.APIKeys = strings.Split(v, ",")
 	}
 	if v := os.Getenv("MUXGATE_MODE"); v != "" {
 		c.Mode = media.Mode(strings.ToLower(strings.TrimSpace(v)))
@@ -234,6 +241,8 @@ func (c *Config) applyEnv() {
 	c.envProvider("veo", "GEMINI_API_KEY", "", "GEMINI_BASE_URL")
 	c.envProvider("fal", "FAL_KEY", "", "FAL_BASE_URL")
 	c.envProvider("replicate", "REPLICATE_API_TOKEN", "", "REPLICATE_BASE_URL")
+	c.envProvider("luma", "LUMA_API_KEY", "", "LUMA_BASE_URL")
+	c.envProvider("runway", "RUNWAY_API_SECRET", "", "RUNWAY_BASE_URL")
 	c.envProvider("openai", "OPENAI_API_KEY", "", "OPENAI_BASE_URL")
 	c.envProvider("comfyui", "COMFYUI_API_KEY", "", "COMFYUI_URL")
 
@@ -267,6 +276,11 @@ func (c *Config) envProvider(name, keyEnv, secretEnv, urlEnv string) {
 	if keyEnv != "" {
 		if v := os.Getenv(keyEnv); v != "" {
 			entry.APIKey = v
+		}
+	}
+	if keyEnv != "" && (name == "luma" || name == "runway" || name == "openai") {
+		if v := os.Getenv(keyEnv + "S"); v != "" {
+			entry.APIKeys = strings.Split(v, ",")
 		}
 	}
 	if secretEnv != "" {
@@ -314,6 +328,9 @@ func (c *Config) finalize() {
 
 // Validate checks basic configuration validity.
 func (c *Config) Validate() error {
+	if err := c.validateKeys(); err != nil {
+		return err
+	}
 	switch c.Mode {
 	case media.ModeLive, media.ModeVCR, media.ModeDryRun:
 	default:

@@ -56,18 +56,21 @@ func (s *Server) routes() {
 	// Health, Metrics & OpenAPI 3.1
 	s.mux.HandleFunc("GET /healthz", s.handleHealth)
 	s.mux.HandleFunc("GET /metrics", s.handleMetrics)
+	s.mux.HandleFunc("POST /v1/admin/freeze", s.setFrozen(true))
+	s.mux.HandleFunc("POST /v1/admin/unfreeze", s.setFrozen(false))
+	s.mux.HandleFunc("GET /v1/ledger/export", s.handleLedger)
 	s.mux.HandleFunc("GET /openapi.yaml", s.handleOpenAPI)
 
 	// Unified Async Media Job API
-	s.mux.HandleFunc("POST /v1/media/jobs", s.handleCreateJob)
+	s.mux.HandleFunc("POST /v1/media/jobs", s.generation(s.handleCreateJob))
 	s.mux.HandleFunc("GET /v1/media/jobs", s.handleListJobs)
 	s.mux.HandleFunc("GET /v1/media/jobs/{id}", s.handleGetJob)
 	s.mux.HandleFunc("DELETE /v1/media/jobs/{id}", s.handleDeleteJob)
 	s.mux.HandleFunc("POST /v1/media/estimate", s.handleEstimate)
 
 	// Batch & shot-manifest.json v1.0 Matrix Engine
-	s.mux.HandleFunc("POST /v1/media/batches", s.handleCreateBatch)
-	s.mux.HandleFunc("POST /v1/media/batches/from-manifest", s.handleCreateBatchFromManifest)
+	s.mux.HandleFunc("POST /v1/media/batches", s.generation(s.handleCreateBatch))
+	s.mux.HandleFunc("POST /v1/media/batches/from-manifest", s.generation(s.handleCreateBatchFromManifest))
 	s.mux.HandleFunc("GET /v1/media/batches", s.handleListBatches)
 	s.mux.HandleFunc("GET /v1/media/batches/{id}", s.handleGetBatch)
 	s.mux.HandleFunc("GET /v1/media/batches/{id}/manifest", s.handleGetBatchManifest)
@@ -92,12 +95,12 @@ func (s *Server) routes() {
 	// OpenAI-compatible convenience routes
 	s.mux.HandleFunc("GET /v1/models", s.handleModels)
 	s.mux.HandleFunc("GET /v1/capabilities", s.handleCapabilities)
-	s.mux.HandleFunc("POST /v1/videos", s.handleCreateVideo)
+	s.mux.HandleFunc("POST /v1/videos", s.generation(s.handleCreateVideo))
 	s.mux.HandleFunc("GET /v1/videos/{id}", s.handleGetVideo)
 	s.mux.HandleFunc("GET /v1/videos/{id}/content", s.handleVideoContent)
-	s.mux.HandleFunc("POST /v1/videos/generations", s.handleOpenAIVideo)
-	s.mux.HandleFunc("POST /v1/images/generations", s.handleOpenAIImage)
-	s.mux.HandleFunc("POST /v1/audio/speech", s.handleOpenAISpeech)
+	s.mux.HandleFunc("POST /v1/videos/generations", s.generation(s.handleOpenAIVideo))
+	s.mux.HandleFunc("POST /v1/images/generations", s.generation(s.handleOpenAIImage))
+	s.mux.HandleFunc("POST /v1/audio/speech", s.generation(s.handleOpenAISpeech))
 
 	// Embedded 4-Tab Broadcast Studio Dashboard
 	staticFS := http.FileServer(http.FS(dashboard.FS()))
@@ -374,9 +377,25 @@ func (s *Server) handleGetBatchManifest(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) handleCreateProject(w http.ResponseWriter, r *http.Request) {
+	// Apply partial updates over the current project so key rotation preserves caps and hooks.
+	var body json.RawMessage
+	var identity struct {
+		ID string `json:"id"`
+	}
+	if err := decodeJSON(r, &body); err != nil || json.Unmarshal(body, &identity) != nil {
+		writeError(w, http.StatusBadRequest, "invalid_project", "Choose a project ID and valid settings.")
+		return
+	}
 	var req media.Project
-	if err := decodeJSON(r, &req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_request", err.Error())
+	if existing, ok := s.engine.Store().GetProject(identity.ID); ok {
+		if existing.HasKey() && !s.admin(r) {
+			writeError(w, 403, "admin_required", "Only an administrator can replace project keys.")
+			return
+		}
+		req = *existing
+	}
+	if err := json.Unmarshal(body, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_project", "Check the project settings and key list.")
 		return
 	}
 	proj, err := s.engine.UpsertProject(req)
@@ -390,7 +409,7 @@ func (s *Server) handleCreateProject(w http.ResponseWriter, r *http.Request) {
 		DailyLimitUSD:   proj.DailyLimitUSD,
 		MonthlyLimitUSD: proj.MonthlyLimitUSD,
 		PerJobLimitUSD:  proj.PerJobLimitUSD,
-		HasAPIKey:       proj.APIKey != "",
+		HasAPIKey:       proj.HasKey(),
 		WebhookURL:      proj.WebhookURL,
 		CreatedAt:       proj.CreatedAt,
 		UpdatedAt:       proj.UpdatedAt,
@@ -809,7 +828,7 @@ func (s *Server) handleModels(w http.ResponseWriter, r *http.Request) {
 			UnitPriceUSD:      sp.UnitPriceUSD,
 			SupportsAudio:     sp.SupportsAudio,
 			Local:             sp.Local,
-			Configured:        s.engine.Registry().IsConfigured(sp.Provider),
+			Configured:        s.engine.ModelConfigured(sp.Provider, sp.Modality),
 			InputReference:    sp.Modality == media.ModalityVideo && engine.SupportsFirstFrame(sp.Provider),
 			UpstreamModel:     sp.UpstreamModel,
 			ResolutionPricing: sp.ResolutionMultipliers,
@@ -972,6 +991,10 @@ func (s *Server) budgetRejectionStatus() int {
 }
 
 func (s *Server) writeEngineError(w http.ResponseWriter, err error) {
+	if errors.Is(err, store.ErrFrozen) {
+		frozenError(w)
+		return
+	}
 	if errors.Is(err, engine.ErrIdempotencyConflict) || errors.Is(err, store.ErrDuplicateKey) {
 		writeError(w, http.StatusConflict, "idempotency_conflict", err.Error())
 		return
@@ -1032,27 +1055,27 @@ func (s *Server) canAccessProject(r *http.Request, project string) bool {
 	if selected := projectFilter(r); selected != "" && selected != project {
 		return false
 	}
-	if key := strings.TrimSpace(s.engine.Config().Server.APIKey); key != "" && key == extractBearerToken(r) {
+	if s.admin(r) {
 		return true
 	}
 	p, ok := s.engine.Store().GetProject(project)
-	return !ok || p.APIKey == ""
+	return !ok || !p.HasKey()
 }
 
 func (s *Server) authMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !strings.HasPrefix(r.URL.Path, "/v1/") {
+		if !strings.HasPrefix(r.URL.Path, "/v1/") && r.URL.Path != "/metrics" {
 			next.ServeHTTP(w, r)
 			return
 		}
 
 		w.Header().Set("Cache-Control", "private, no-store")
-		globalKey := strings.TrimSpace(s.engine.Config().Server.APIKey)
+		guard := s.engine.Config().Server.RequiresKey()
 		reqProjHeader := strings.TrimSpace(r.Header.Get("X-MuxGate-Project"))
 		token := extractBearerToken(r)
 
 		// Global admin key grants full access to all projects
-		if globalKey != "" && token == globalKey {
+		if s.admin(r) {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -1063,7 +1086,7 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 				selected := strings.TrimSpace(r.URL.Query().Get("project"))
 				if (reqProjHeader != "" && reqProjHeader != proj.ID) ||
 					(selected != "" && selected != proj.ID) ||
-					(r.Method == http.MethodPost && r.URL.Path == "/v1/projects") {
+					(r.Method == http.MethodPost && r.URL.Path == "/v1/projects") || r.URL.Path == "/metrics" || strings.HasPrefix(r.URL.Path, "/v1/admin/") {
 					writeError(w, http.StatusForbidden, "project_key_mismatch", "this project key cannot access the requested resource")
 					return
 				}
@@ -1074,14 +1097,14 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 		}
 
 		// If global API key is set, reject missing/invalid token
-		if globalKey != "" {
+		if guard || (r.URL.Path == "/metrics" && s.engine.Store().HasProjectKeys()) {
 			writeError(w, http.StatusUnauthorized, "unauthorized", "missing or invalid Authorization Bearer key")
 			return
 		}
 
 		// If target project explicitly requires its own API key, enforce it
 		if selected := projectFilter(r); selected != "" {
-			if proj, ok := s.engine.Store().GetProject(selected); ok && proj.APIKey != "" {
+			if proj, ok := s.engine.Store().GetProject(selected); ok && proj.HasKey() {
 				writeError(w, http.StatusUnauthorized, "unauthorized", "missing or invalid project Bearer key")
 				return
 			}

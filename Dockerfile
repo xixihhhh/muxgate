@@ -7,7 +7,7 @@ COPY cmd/ ./cmd/
 COPY internal/ ./internal/
 ARG TARGETOS
 ARG TARGETARCH
-ARG VERSION=0.5.0
+ARG VERSION=0.6.0
 ARG COMMIT=docker
 ARG BUILD_DATE=unknown
 RUN CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" go build \
@@ -16,7 +16,7 @@ RUN CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" go build \
     -o /out/muxgate ./cmd/muxgate && mkdir -p /out/root/data /out/root/tmp
 
 FROM scratch
-ARG VERSION=0.5.0
+ARG VERSION=0.6.0
 ARG COMMIT=docker
 ARG BUILD_DATE=unknown
 LABEL org.opencontainers.image.title="MuxGate" \

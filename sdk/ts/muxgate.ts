@@ -1,5 +1,5 @@
 /**
- * Zero-dependency TypeScript SDK for MuxGate v0.5.0.
+ * Zero-dependency TypeScript SDK for MuxGate v0.6.0.
  * Works in Node 20+, Deno, Bun, Edge Workers, and modern browsers using standard Fetch & Web Crypto APIs.
  */
 

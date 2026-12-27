@@ -3,11 +3,82 @@
 # or setting MUXGATE_PRICING_FILE=./configs/providers.yaml.
 # Community PRs adding new models can follow the 15-line entry format below!
 
-version: "2026-04"
+version: "2026-12"
 currency: "USD"
 note: "Conservative reference USD pricing catalog; customize per your contract rates."
 
 models:
+  # Video budget estimates. Sora entries target explicitly selected compatible endpoints.
+  - id: luma-ray-2
+    provider: luma
+    upstream_model: ray-2
+    display_name: "Luma Dream Machine Ray 2"
+    modality: video
+    unit: second
+    unit_price_usd: 0.20
+    default_duration_sec: 5
+    max_duration_sec: 9
+    resolution_multipliers: {540p: 0.75, 720p: 1, 1080p: 2, 4k: 4}
+    aliases: ["luma", "luma-dream-machine", "luma-ray2", "ray-2", "luma/ray-2"]
+    tags: ["video", "legacy"]
+  - id: luma-ray-flash-2
+    provider: luma
+    upstream_model: ray-flash-2
+    display_name: "Luma Dream Machine Ray Flash 2"
+    modality: video
+    unit: second
+    unit_price_usd: 0.08
+    default_duration_sec: 5
+    max_duration_sec: 9
+    resolution_multipliers: {540p: 0.75, 720p: 1, 1080p: 2, 4k: 4}
+    aliases: ["ray-flash-2", "luma/ray-flash-2"]
+    tags: ["video", "legacy"]
+  - id: runway-gen4.5
+    provider: runway
+    upstream_model: gen4.5
+    display_name: "Runway Gen-4.5"
+    modality: video
+    unit: second
+    unit_price_usd: 0.12
+    default_duration_sec: 5
+    max_duration_sec: 10
+    aliases: ["runway", "runway-gen4", "runway-gen-4", "runway/gen4.5", "gen4.5"]
+    tags: ["video"]
+  - id: runway-gen4-turbo
+    provider: runway
+    upstream_model: gen4_turbo
+    display_name: "Runway Gen-4 Turbo (first frame required)"
+    modality: video
+    unit: second
+    unit_price_usd: 0.05
+    default_duration_sec: 5
+    max_duration_sec: 10
+    aliases: ["gen4_turbo", "runway-gen-4-turbo", "runway/gen4_turbo"]
+    tags: ["video", "image-to-video"]
+  - id: sora-2
+    provider: openai
+    upstream_model: sora-2
+    display_name: "Sora 2 (legacy compatibility)"
+    modality: video
+    unit: second
+    unit_price_usd: 0.10
+    default_duration_sec: 4
+    max_duration_sec: 12
+    aliases: ["sora", "openai-sora", "openai-sora-2", "openai/sora-2"]
+    tags: ["video", "legacy", "compatible-endpoint"]
+  - id: sora-2-pro
+    provider: openai
+    upstream_model: sora-2-pro
+    display_name: "Sora 2 Pro (legacy compatibility)"
+    modality: video
+    unit: second
+    unit_price_usd: 0.30
+    default_duration_sec: 4
+    max_duration_sec: 12
+    resolution_multipliers: {720p: 1, 1080p: 1.67}
+    aliases: ["openai-sora-2-pro", "openai/sora-2-pro"]
+    tags: ["video", "legacy", "compatible-endpoint"]
+
   - id: seedance-2.5
     provider: seedance
     upstream_model: doubao-seedance-2-5-260401

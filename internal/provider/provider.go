@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -21,10 +22,10 @@ import (
 
 // ProviderRequest is the normalized input sent to a provider adapter.
 type ProviderRequest struct {
-	JobID          string
-	CacheKey       string
-	Model          catalog.ModelSpec
-	Request        media.JobRequest
+	JobID    string
+	CacheKey string
+	Model    catalog.ModelSpec
+	Request  media.JobRequest
 }
 
 // MediaBlob holds an inline binary artifact returned by a provider (e.g. OpenAI b64_json or Mock n > 1).
@@ -38,6 +39,7 @@ type MediaBlob struct {
 // Synchronous adapters (e.g. OpenAI Images/TTS) set Done=true and return MediaBytes/MediaBlobs or MediaURLs directly.
 // Async adapters return Done=false and a TaskID (and optional PollURL) for subsequent polling.
 type SubmitResult struct {
+	keySlot         uint64
 	TaskID          string
 	PollURL         string
 	ResultURL       string
@@ -86,7 +88,7 @@ type Registry struct {
 	providers map[string]Provider
 }
 
-// NewRegistry instantiates all 10 built-in provider adapters from cfg.
+// NewRegistry instantiates all built-in provider adapters from cfg.
 func NewRegistry(cfg *config.Config, client *http.Client) *Registry {
 	if client == nil {
 		client = &http.Client{Timeout: 90 * time.Second}
@@ -99,7 +101,9 @@ func NewRegistry(cfg *config.Config, client *http.Client) *Registry {
 	r.Register(NewVeo(cfg.Providers["veo"], client))
 	r.Register(NewFal(cfg.Providers["fal"], client))
 	r.Register(NewReplicate(cfg.Providers["replicate"], client))
-	r.Register(NewOpenAI(cfg.Providers["openai"], client))
+	r.Register(withKeys(NewOpenAI, cfg.Providers["openai"], client))
+	r.Register(withKeys(NewLuma, cfg.Providers["luma"], client))
+	r.Register(withKeys(NewRunway, cfg.Providers["runway"], client))
 	r.Register(NewComfyUI(cfg.Providers["comfyui"], client))
 	r.Register(NewMock(15 * time.Millisecond))
 	return r
@@ -134,6 +138,7 @@ func (r *Registry) HealthList() []HealthInfo {
 type HTTPError struct {
 	Provider   string
 	StatusCode int
+	RetryAfter time.Duration
 	Body       string
 }
 
@@ -161,6 +166,10 @@ func doJSON(ctx context.Context, client *http.Client, providerName, method, targ
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
+	return doRequest(client, providerName, req, out)
+}
+
+func doRequest(client *http.Client, providerName string, req *http.Request, out any) error {
 	resp, err := client.Do(req)
 	if err != nil {
 		return fmt.Errorf("%s request failed: %w", providerName, err)
@@ -172,10 +181,21 @@ func doJSON(ctx context.Context, client *http.Client, providerName, method, targ
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		msg := strings.TrimSpace(string(respBytes))
+		if key := strings.TrimPrefix(req.Header.Get("Authorization"), "Bearer "); key != "" {
+			msg = strings.ReplaceAll(msg, key, "[redacted]")
+		}
 		if len(msg) > 400 {
 			msg = msg[:400]
 		}
-		return &HTTPError{Provider: providerName, StatusCode: resp.StatusCode, Body: msg}
+		var retryAfter time.Duration
+		if hint := resp.Header.Get("Retry-After"); hint != "" {
+			if sec, err := strconv.ParseUint(hint, 10, 32); err == nil {
+				retryAfter = time.Duration(sec) * time.Second
+			} else if when, err := http.ParseTime(hint); err == nil {
+				retryAfter = max(0, time.Until(when))
+			}
+		}
+		return &HTTPError{Provider: providerName, StatusCode: resp.StatusCode, Body: msg, RetryAfter: retryAfter}
 	}
 	if out != nil && len(respBytes) > 0 {
 		if err := json.Unmarshal(respBytes, out); err != nil {

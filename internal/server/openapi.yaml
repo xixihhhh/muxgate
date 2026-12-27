@@ -1,11 +1,11 @@
 openapi: 3.1.0
 info:
   title: MuxGate Async Multimodal Media Gateway API
-  version: 0.5.0
+  version: 0.6.0
   summary: Single-binary async AI video, image & audio gateway with drop-in OpenAI-compatible /v1/images/generations proxy, SHA-256 cache, batch matrix engine, HMAC webhooks, multi-project quotas, Asset Vault, and live SSE.
   description: |
     MuxGate is a pure-Go (`CGO_ENABLED=0`) async multimodal media gateway for AI video
-    (Seedance, Kling, Wan, MiniMax, Veo, Fal, Replicate, ComfyUI), image, and audio/TTS models.
+    (Seedance, Kling, Wan, MiniMax, Veo, Fal, Replicate, Luma, Runway, Sora compatibility, ComfyUI), image, and audio/TTS models.
     It provides a drop-in OpenAI-compatible `/v1/images/generations` proxy (`url` & `b64_json`,
     `X-MuxGate-Cache`, multi-image `n`, OpenAI error JSON), content-addressed SHA-256 deduplication
     caching, durable local/S3 auto-mirroring, hard USD budget circuit breakers, `shot-manifest.json`
@@ -51,7 +51,7 @@ paths:
                 type: object
                 properties:
                   status: { type: string, examples: ["ok"] }
-                  version: { type: string, examples: ["0.5.0"] }
+                  version: { type: string, examples: ["0.6.0"] }
                   mode: { type: string, enum: [live, vcr, dry-run] }
                   cache_enabled: { type: boolean }
                   active_jobs: { type: integer }
@@ -62,14 +62,110 @@ paths:
   /metrics:
     get:
       tags: [System]
-      summary: Prometheus exposition metrics
-      security: []
+      summary: Prometheus text exposition 0.0.4
+      description: |
+        Public on a keyless gateway. With access keys configured this requires a global administrator key.
+        muxgate_jobs_total has provider, modality and terminal status labels.
+        muxgate_cache_hits_total and muxgate_cache_misses_total have a modality label.
+        muxgate_usd_spent_total is partitioned by project, provider and model. muxgate_usd_saved_total is per project.
+        muxgate_provider_latency_seconds is a summary with provider and quantile labels (0.5, 0.95, 0.99), sum and count.
+        Also exposes muxgate_cache_hit_ratio, muxgate_jobs_queued, muxgate_jobs_in_flight, muxgate_reserved_usd,
+        muxgate_frozen, muxgate_budget_rejections_total and muxgate_webhook_failures_total.
       responses:
         "200":
-          description: Prometheus text format metrics
+          description: "text/plain; version=0.0.4; charset=utf-8"
           content:
             text/plain:
               schema: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: Project keys cannot read global telemetry }
+
+  /v1/admin/freeze:
+    post:
+      tags: [System]
+      summary: Stop new generation submissions
+      description: Requires a configured global key. The state persists after restart. Accepted tasks continue polling, mirroring and accounting.
+      security:
+        - bearerAuth: []
+        - apiKeyHeader: []
+      responses:
+        "200":
+          description: Current admission state
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [frozen]
+                properties:
+                  frozen: { type: boolean }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: Administrator key required }
+        "500": { description: State could not be persisted }
+
+  /v1/admin/unfreeze:
+    post:
+      tags: [System]
+      summary: Resume generation submissions
+      description: Requires a configured global key. The state persists after restart. Accepted tasks continue polling, mirroring and accounting.
+      security:
+        - bearerAuth: []
+        - apiKeyHeader: []
+      responses:
+        "200":
+          description: Current admission state
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [frozen]
+                properties:
+                  frozen: { type: boolean }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: Administrator key required }
+        "500": { description: State could not be persisted }
+
+  /v1/ledger/export:
+    get:
+      tags: [Telemetry]
+      summary: Download the committed cost and savings ledger
+      description: |
+        Authenticated only. Project keys are limited to their own entries.
+        Filter by project, model and UTC day or inclusive UTC date range.
+        A charge reflects the catalog estimate at acceptance. Unsettled holds are reported separately in the budget.
+        The CSV download prefixes formula-like identifiers with an apostrophe.
+      security:
+        - bearerAuth: []
+        - apiKeyHeader: []
+      parameters:
+        - $ref: "#/components/parameters/ProjectHeader"
+        - { name: format, in: query, schema: { type: string, enum: [csv, json], default: json } }
+        - { name: project, in: query, schema: { type: string } }
+        - { name: project_id, in: query, description: Alias of project, schema: { type: string } }
+        - { name: model, in: query, schema: { type: string } }
+        - { name: date, in: query, description: Single UTC day without from or to, schema: { type: string, format: date } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+      responses:
+        "200":
+          description: Matching ledger entries in recorded order
+          content:
+            text/csv:
+              schema: { type: string }
+            application/json:
+              schema:
+                type: object
+                required: [object, currency, timezone, total, data]
+                properties:
+                  object: { const: list }
+                  currency: { const: USD }
+                  timezone: { const: UTC }
+                  total: { type: integer, minimum: 0 }
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/SpendEntry" }
+        "400": { description: Invalid or conflicting filters }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: Requested project outside token scope }
 
   /openapi.yaml:
     get:
@@ -97,6 +193,7 @@ paths:
             schema:
               $ref: "#/components/schemas/JobRequest"
       responses:
+        "503": { $ref: "#/components/responses/Frozen" }
         "200":
           description: Job reached terminal state (cache hit, dry-run, VCR replay, or wait=true)
           content:
@@ -208,6 +305,7 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/BatchRequest" }
       responses:
+        "503": { $ref: "#/components/responses/Frozen" }
         "200":
           description: Completed batch (when wait=true)
           content:
@@ -277,6 +375,7 @@ paths:
                 - $ref: "#/components/schemas/ManifestBatchRequest"
                 - $ref: "#/components/schemas/ShotManifest"
       responses:
+        "503": { $ref: "#/components/responses/Frozen" }
         "200":
           description: Completed manifest batch with resolved_manifest pointing to /assets/... URIs
           content:
@@ -594,6 +693,10 @@ paths:
                 required: [object, mode, video, image]
                 properties:
                   object: { const: muxgate.capabilities }
+                  admin: { type: boolean }
+                  frozen: { type: boolean }
+                  ledger_export: { type: boolean }
+                  metrics: { type: boolean }
                   mode: { type: string, enum: [dry-run, live, vcr] }
                   project_id: { type: string }
                   video:
@@ -630,8 +733,9 @@ paths:
                   properties:
                     input_reference: { type: string, format: binary }
       responses:
+        "503": { $ref: "#/components/responses/Frozen" }
         "200": { $ref: "#/components/responses/Video" }
-        "400": { description: Unsupported field, reference, model or size }
+        "400": { description: "Unsupported field, reference, model or size" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "402": { $ref: "#/components/responses/BudgetExceeded" }
         "409": { description: This key belongs to a different generation request }
@@ -675,6 +779,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ProjectHeader"
       responses:
+        "503": { $ref: "#/components/responses/Frozen" }
         "200":
           description: Video generation response
 
@@ -697,6 +802,7 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/OpenAIImageRequest" }
       responses:
+        "503": { $ref: "#/components/responses/Frozen" }
         "200":
           description: OpenAI-compliant image generation response with MuxGate cache & cost headers
           headers:
@@ -765,6 +871,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ProjectHeader"
       responses:
+        "503": { $ref: "#/components/responses/Frozen" }
         "200":
           description: Audio binary stream
 
@@ -802,6 +909,18 @@ components:
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Video" }
+    Frozen:
+      description: Service Frozen. New generation is paused. Existing jobs and ledger queries remain available.
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error:
+                type: object
+                properties:
+                  code: { const: service_frozen }
+                  message: { const: Service Frozen }
     Unauthorized:
       description: Missing or invalid Bearer / API key
     NotFound:
@@ -810,6 +929,20 @@ components:
       description: Hard USD budget circuit breaker triggered (HTTP 402 Payment Required)
 
   schemas:
+    SpendEntry:
+      type: object
+      required: [timestamp, project_id, job_id, provider, model, cost_usd, saved_usd, cache_hit, vcr_replay, dry_run]
+      properties:
+        timestamp: { type: string, format: date-time }
+        project_id: { type: string }
+        job_id: { type: string }
+        provider: { type: string }
+        model: { type: string }
+        cost_usd: { type: number }
+        saved_usd: { type: number }
+        cache_hit: { type: boolean }
+        vcr_replay: { type: boolean }
+        dry_run: { type: boolean }
     VideoInput:
       type: object
       required: [prompt]
@@ -1104,7 +1237,14 @@ components:
         daily_limit_usd: { type: number }
         monthly_limit_usd: { type: number }
         per_job_limit_usd: { type: number }
-        api_key: { type: string }
+        api_key: { type: string, writeOnly: true, description: Legacy project key. Omitted budget fields retain their current limits. }
+        api_keys:
+          type: array
+          items: { type: string, minLength: 1 }
+          maxItems: 128
+          uniqueItems: true
+          writeOnly: true
+          description: Supply a complete replacement key list. Omit both key fields to keep the current keys. An empty list revokes them.
         webhook_url: { type: string }
         webhook_secret: { type: string }
 

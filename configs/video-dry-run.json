@@ -1,0 +1,15 @@
+{
+  "name": "Offline video contract previews",
+  "project_id": "preview",
+  "wait": true,
+  "concurrency": 2,
+  "max_cost_usd": 6,
+  "items": [
+    {"id":"dream-text","request":{"model":"luma-ray-2","mode":"dry-run","prompt":"A paper boat on a still pond","duration_sec":5}},
+    {"id":"dream-image","request":{"model":"luma-ray-flash-2","mode":"dry-run","prompt":"Ripples cross the pond","input_image_url":"https://example.invalid/boat.png","duration_sec":5}},
+    {"id":"gen-text","request":{"model":"runway-gen4.5","mode":"dry-run","prompt":"A city tram at dusk","duration_sec":5}},
+    {"id":"gen-image","request":{"model":"runway-gen4-turbo","mode":"dry-run","prompt":"The tram starts moving","input_image_url":"https://example.invalid/tram.jpg","duration_sec":5}},
+    {"id":"legacy-text","request":{"model":"sora-2","mode":"dry-run","prompt":"Wind over a field","duration_sec":4}},
+    {"id":"legacy-image","request":{"model":"sora-2-pro","mode":"dry-run","prompt":"A wide shot of the field","input_image_url":"https://example.invalid/field.jpg","duration_sec":4}}
+  ]
+}

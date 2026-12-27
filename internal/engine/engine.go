@@ -97,7 +97,24 @@ func (e *Engine) Estimate(req media.EstimateRequest) (*media.EstimateResponse, e
 	if strings.TrimSpace(req.Model) == "" {
 		req.Model = e.defaultModel(req.Modality)
 	}
-	return e.catalog.Estimate(req, e.registry.IsConfigured)
+	resp, err := e.catalog.Estimate(req, e.registry.IsConfigured)
+	if err != nil {
+		return nil, err
+	}
+	fix := func(item *media.EstimateItem) { item.Configured = e.ModelConfigured(item.Provider, item.Modality) }
+	fix(&resp.Primary)
+	for i := range resp.Comparisons {
+		fix(&resp.Comparisons[i])
+	}
+	return resp, nil
+}
+
+// OpenAI Images and Speech can be configured while its legacy Videos API is unavailable.
+func (e *Engine) ModelConfigured(name string, modality media.Modality) bool {
+	if name == "openai" && modality == media.ModalityVideo && provider.IsRetiredVideoEndpoint(e.cfg.Providers[name].BaseURL) {
+		return false
+	}
+	return e.registry.IsConfigured(name)
 }
 
 // UpsertProject creates or updates a multi-tenant project with isolated USD quotas.
@@ -108,6 +125,11 @@ func (e *Engine) UpsertProject(req media.Project) (*media.Project, error) {
 	}
 	if strings.ContainsAny(id, " /\\\t\n") {
 		return nil, fmt.Errorf("project id must not contain spaces or slashes")
+	}
+	for _, token := range append([]string{req.APIKey}, req.APIKeys...) {
+		if e.cfg.Server.IsAdmin(strings.TrimSpace(token)) {
+			return nil, errors.New("an admin key cannot also identify a project")
+		}
 	}
 	if req.DailyLimitUSD < 0 || req.MonthlyLimitUSD < 0 || req.PerJobLimitUSD < 0 {
 		return nil, fmt.Errorf("project budget limits must be non-negative")
@@ -125,9 +147,6 @@ func (e *Engine) UpsertProject(req media.Project) (*media.Project, error) {
 	}
 	if exists {
 		proj.CreatedAt = existing.CreatedAt
-		if proj.APIKey == "" {
-			proj.APIKey = existing.APIKey
-		}
 		if proj.WebhookSecret == "" {
 			proj.WebhookSecret = existing.WebhookSecret
 		}
@@ -145,7 +164,8 @@ func (e *Engine) UpsertProject(req media.Project) (*media.Project, error) {
 		"monthly_limit_usd": proj.MonthlyLimitUSD,
 		"per_job_limit_usd": proj.PerJobLimitUSD,
 	})
-	return &proj, nil
+	saved, _ := e.store.GetProject(id)
+	return saved, nil
 }
 
 // ListProjectSummaries returns the implicit default project plus all configured projects with live budgets.
@@ -166,7 +186,7 @@ func (e *Engine) ListProjectSummaries() []media.ProjectSummary {
 			DailyLimitUSD:   e.cfg.Budget.DailyUSD,
 			MonthlyLimitUSD: e.cfg.Budget.MonthlyUSD,
 			PerJobLimitUSD:  e.cfg.Budget.PerJobUSD,
-			HasAPIKey:       e.cfg.Server.APIKey != "",
+			HasAPIKey:       e.cfg.Server.RequiresKey(),
 			WebhookURL:      e.cfg.Webhook.URL,
 			Budget:          e.budget.StatusForProject(store.DefaultProjectID),
 		})
@@ -178,7 +198,7 @@ func (e *Engine) ListProjectSummaries() []media.ProjectSummary {
 			DailyLimitUSD:   p.DailyLimitUSD,
 			MonthlyLimitUSD: p.MonthlyLimitUSD,
 			PerJobLimitUSD:  p.PerJobLimitUSD,
-			HasAPIKey:       p.APIKey != "",
+			HasAPIKey:       p.HasKey(),
 			WebhookURL:      p.WebhookURL,
 			CreatedAt:       p.CreatedAt,
 			UpdatedAt:       p.UpdatedAt,
@@ -257,6 +277,9 @@ func (e *Engine) Submit(ctx context.Context, req media.JobRequest) (*media.Job, 
 }
 
 func (e *Engine) submitInternal(ctx context.Context, req media.JobRequest, batchID string, hold *batchHold) (*media.Job, error) {
+	if e.store.Frozen() {
+		return nil, store.ErrFrozen
+	}
 	if e.recoveryErr != nil {
 		return nil, fmt.Errorf("reconcile interrupted jobs: %w", e.recoveryErr)
 	}
@@ -370,7 +393,7 @@ func (e *Engine) submitInternal(ctx context.Context, req media.JobRequest, batch
 				if err := e.store.SaveJob(job); err != nil {
 					return nil, err
 				}
-				_ = e.store.IncrProjectCounter(projectID, "cache_hits", 1)
+				_ = e.store.RecordLookup(projectID, spec.Modality, true)
 				_ = e.store.RecordSpend(store.SpendEntry{
 					Timestamp: now,
 					ProjectID: projectID,
@@ -407,7 +430,7 @@ func (e *Engine) submitInternal(ctx context.Context, req media.JobRequest, batch
 			return nil, err
 		}
 		if e.cfg.Cache.Enabled && req.Cache != media.CacheBypass && req.Cache != media.CacheRefresh {
-			_ = e.store.IncrProjectCounter(projectID, "cache_misses", 1)
+			_ = e.store.RecordLookup(projectID, spec.Modality, false)
 		}
 		return e.executeDryRun(ctx, spec, req, projectID, batchID, cacheKey, estimatedUSD, start)
 	}
@@ -434,7 +457,7 @@ func (e *Engine) submitInternal(ctx context.Context, req media.JobRequest, batch
 		return nil, err
 	}
 	if e.cfg.Cache.Enabled && req.Cache != media.CacheBypass && req.Cache != media.CacheRefresh {
-		_ = e.store.IncrProjectCounter(projectID, "cache_misses", 1)
+		_ = e.store.RecordLookup(projectID, spec.Modality, false)
 	}
 
 	now := time.Now().UTC()
@@ -666,6 +689,11 @@ func (e *Engine) runAsyncJob(ctx context.Context, cancel context.CancelFunc, job
 			e.finishCancelled(job, start)
 			return
 		}
+		if e.store.Frozen() {
+			lastErr = store.ErrFrozen
+			job.ErrorCode = "service_frozen"
+			break
+		}
 		attemptStart := time.Now()
 		// Re-estimate and adjust reservation if trying a fallback model
 		candEst := job.EstimatedUSD
@@ -757,7 +785,7 @@ func (e *Engine) runAsyncJob(ctx context.Context, cancel context.CancelFunc, job
 			return nil
 		})
 		if err != nil {
-			if errors.Is(ctx.Err(), context.Canceled) {
+			if errors.Is(ctx.Err(), context.Canceled) || errors.Is(err, context.Canceled) {
 				e.budget.Release(activeRes)
 				e.finishCancelled(job, start)
 				return
@@ -772,7 +800,15 @@ func (e *Engine) runAsyncJob(ctx context.Context, cancel context.CancelFunc, job
 				EstimatedUSD: candEst,
 				LatencyMS:    max(time.Since(attemptStart).Milliseconds(), 1),
 			})
-			if job.AcceptedAt != nil {
+			if errors.Is(err, store.ErrFrozen) {
+				job.ErrorCode = "service_frozen"
+				break
+			}
+			if errors.Is(err, provider.ErrInvalidVideoInput) {
+				job.ErrorCode = "invalid_video_input"
+				break
+			}
+			if job.AcceptedAt != nil || errors.Is(err, provider.ErrRetiredVideo) {
 				break
 			}
 			if ctx.Err() != nil {
@@ -900,6 +936,9 @@ func (e *Engine) invokeProvider(ctx context.Context, p provider.Provider, req *p
 	if err := e.resolveInputAssets(&req.Request, p.Name()); err != nil {
 		return nil, nil, "", "", "", "", nil, nil, err
 	}
+	if e.store.Frozen() {
+		return nil, nil, "", "", "", "", nil, nil, store.ErrFrozen
+	}
 	sub, err := p.Submit(ctx, req)
 	if err != nil {
 		return nil, nil, "", "", "", "", nil, nil, err
@@ -914,6 +953,15 @@ func (e *Engine) invokeProvider(ctx context.Context, p provider.Provider, req *p
 		return sub.MediaBytes, sub.MediaBlobs, sub.ContentType, sub.Extension, "", sub.TaskID, sub.MediaURLs, sub.DownloadHeaders, nil
 	}
 
+	// Cancel even if the context ended during Poll rather than while idle.
+	defer func() {
+		if ctx.Err() != nil && err != nil {
+			stopCtx, stop := context.WithTimeout(context.Background(), 5*time.Second)
+			defer stop()
+			_ = p.Cancel(stopCtx, sub)
+		}
+	}()
+	failures := 0
 	pollInterval := e.cfg.PollIntervalDuration()
 	ticker := time.NewTicker(pollInterval)
 	defer ticker.Stop()
@@ -924,8 +972,19 @@ func (e *Engine) invokeProvider(ctx context.Context, p provider.Provider, req *p
 			err = errors.New("provider returned an empty poll result")
 		}
 		if err != nil {
-			return nil, nil, "", "", "", sub.TaskID, nil, nil, err
+			var upstream *provider.HTTPError
+			if !errors.As(err, &upstream) || !upstream.Retryable() || failures >= 3 {
+				return nil, nil, "", "", "", sub.TaskID, nil, nil, err
+			}
+			failures++
+			select {
+			case <-ctx.Done():
+				return nil, nil, "", "", "", sub.TaskID, nil, nil, ctx.Err()
+			case <-time.After(max(upstream.RetryAfter, pollInterval*time.Duration(1<<(failures-1)))):
+				continue
+			}
 		}
+		failures = 0
 		switch pr.State {
 		case media.StatusSucceeded:
 			return pr.MediaBytes, pr.MediaBlobs, pr.ContentType, pr.Extension, "", sub.TaskID, pr.MediaURLs, pr.DownloadHeaders, nil
@@ -940,7 +999,6 @@ func (e *Engine) invokeProvider(ctx context.Context, p provider.Provider, req *p
 		}
 		select {
 		case <-ctx.Done():
-			_ = p.Cancel(context.Background(), sub)
 			return nil, nil, "", "", "", sub.TaskID, nil, nil, ctx.Err()
 		case <-ticker.C:
 		}
@@ -1196,10 +1254,14 @@ func newBatchID() string {
 // Only use files registered in the current project. Keep base64 payloads on
 // the transient provider request, never in the job WAL or event snapshots.
 func (e *Engine) resolveInputAssets(r *media.JobRequest, adapter string) error {
+	if adapter == "openai" && r.Modality != media.ModalityVideo && (r.InputImageURL != "" || len(r.ReferenceAssetIDs)+len(r.ReferenceURLs) > 0) {
+		return fmt.Errorf("this OpenAI adapter only supports image references for video")
+	}
 	if r.InputImageURL != "" && !SupportsFirstFrame(adapter) {
 		return fmt.Errorf("%s does not support a first frame", adapter)
 	}
-	if len(r.ReferenceAssetIDs)+len(r.ReferenceURLs) > 0 && adapter != "seedance" && adapter != "mock" {
+	if len(r.ReferenceAssetIDs)+len(r.ReferenceURLs) > 0 && adapter != "seedance" && adapter != "mock" &&
+		adapter != "luma" && adapter != "runway" && adapter != "openai" {
 		return fmt.Errorf("%s does not support reference images", adapter)
 	}
 	convert := func(id string) (string, error) {
@@ -1248,7 +1310,7 @@ func (e *Engine) resolveInputAssets(r *media.JobRequest, adapter string) error {
 
 func SupportsFirstFrame(provider string) bool {
 	switch provider {
-	case "seedance", "kling", "wan", "minimax", "fal", "mock":
+	case "seedance", "kling", "wan", "minimax", "fal", "mock", "luma", "runway", "openai":
 		return true
 	}
 	return false
