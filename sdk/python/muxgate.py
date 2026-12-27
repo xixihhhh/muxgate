@@ -1,4 +1,4 @@
-"""Zero-dependency Python 3.9+ SDK for MuxGate v0.4.0.
+"""Zero-dependency Python 3.9+ SDK for MuxGate v0.5.0.
 
 Uses only Python's standard library (urllib, json, base64, hmac, hashlib).
 """
@@ -55,7 +55,7 @@ class MuxGateClient:
         extra: Optional[Dict[str, str]] = None,
         project_id: Optional[str] = None,
     ) -> Dict[str, str]:
-        headers: Dict[str, str] = {"User-Agent": "muxgate-python-sdk/0.4.0"}
+        headers: Dict[str, str] = {"User-Agent": "muxgate-python-sdk/0.5.0"}
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
         proj = project_id or self.project_id

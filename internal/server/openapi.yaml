@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: MuxGate Async Multimodal Media Gateway API
-  version: 0.4.0
+  version: 0.5.0
   summary: Single-binary async AI video, image & audio gateway with drop-in OpenAI-compatible /v1/images/generations proxy, SHA-256 cache, batch matrix engine, HMAC webhooks, multi-project quotas, Asset Vault, and live SSE.
   description: |
     MuxGate is a pure-Go (`CGO_ENABLED=0`) async multimodal media gateway for AI video
@@ -51,7 +51,7 @@ paths:
                 type: object
                 properties:
                   status: { type: string, examples: ["ok"] }
-                  version: { type: string, examples: ["0.4.0"] }
+                  version: { type: string, examples: ["0.5.0"] }
                   mode: { type: string, enum: [live, vcr, dry-run] }
                   cache_enabled: { type: boolean }
                   active_jobs: { type: integer }
@@ -580,6 +580,94 @@ paths:
         "200":
           description: Model list
 
+  /v1/capabilities:
+    get:
+      tags: [System]
+      summary: Inspect protocol routes and mode without creating a media job
+      responses:
+        "200":
+          description: Gateway capabilities. Per-model configuration and first-frame support are listed in /v1/models.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [object, mode, video, image]
+                properties:
+                  object: { const: muxgate.capabilities }
+                  mode: { type: string, enum: [dry-run, live, vcr] }
+                  project_id: { type: string }
+                  video:
+                    type: object
+                    properties:
+                      create: { const: /v1/videos }
+                      retrieve: { const: "/v1/videos/{id}" }
+                      content: { const: "/v1/videos/{id}/content" }
+                      cancel: { const: "/v1/media/jobs/{id}" }
+                      input_reference: { type: boolean }
+                      max_input_references: { const: 1 }
+                  image:
+                    type: object
+                    properties:
+                      response_formats: { type: array, items: { enum: [url, b64_json] } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/videos:
+    post:
+      tags: [OpenAI]
+      summary: Create an asynchronous video using the gateway budget and job ledger
+      parameters:
+        - $ref: "#/components/parameters/ProjectHeader"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VideoInput" }
+          multipart/form-data:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/VideoInput"
+                - type: object
+                  properties:
+                    input_reference: { type: string, format: binary }
+      responses:
+        "200": { $ref: "#/components/responses/Video" }
+        "400": { description: Unsupported field, reference, model or size }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "402": { $ref: "#/components/responses/BudgetExceeded" }
+        "409": { description: This key belongs to a different generation request }
+        "413": { description: First frame exceeds 32 MiB }
+        "429": { $ref: "#/components/responses/BudgetExceeded" }
+  /v1/videos/{id}:
+    get:
+      tags: [OpenAI]
+      summary: Retrieve a video job without resubmitting it
+      parameters:
+        - $ref: "#/components/parameters/VideoID"
+        - $ref: "#/components/parameters/ProjectHeader"
+      responses:
+        "200": { $ref: "#/components/responses/Video" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/videos/{id}/content:
+    get:
+      tags: [OpenAI]
+      summary: Read a completed video from the asset vault
+      parameters:
+        - $ref: "#/components/parameters/VideoID"
+        - $ref: "#/components/parameters/ProjectHeader"
+        - { name: variant, in: query, schema: { const: video } }
+      responses:
+        "200":
+          description: Original video bytes
+          headers:
+            X-MuxGate-Mode: { schema: { enum: [dry-run, live, vcr] } }
+          content:
+            video/mp4: { schema: { type: string, format: binary } }
+        "206": { description: Requested byte range }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: Video has not completed successfully }
+
   /v1/videos/generations:
     post:
       tags: [OpenAI]
@@ -612,6 +700,7 @@ paths:
         "200":
           description: OpenAI-compliant image generation response with MuxGate cache & cost headers
           headers:
+            X-MuxGate-Mode: { schema: { enum: [dry-run, live, vcr] } }
             X-MuxGate-Cache:
               description: Cache lookup outcome (`HIT` or `MISS`)
               schema: { type: string, enum: [HIT, MISS] }
@@ -690,6 +779,7 @@ components:
       name: X-API-Key
 
   parameters:
+    VideoID: { name: id, in: path, required: true, schema: { type: string } }
     ProjectHeader:
       name: X-MuxGate-Project
       in: header
@@ -704,6 +794,14 @@ components:
       schema: { type: string }
 
   responses:
+    Video:
+      description: OpenAI-compatible video receipt. Reuse its ID for polling and downloads.
+      headers:
+        X-MuxGate-Mode: { schema: { enum: [dry-run, live, vcr] } }
+        X-MuxGate-Job-Id: { schema: { type: string } }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Video" }
     Unauthorized:
       description: Missing or invalid Bearer / API key
     NotFound:
@@ -712,6 +810,42 @@ components:
       description: Hard USD budget circuit breaker triggered (HTTP 402 Payment Required)
 
   schemas:
+    VideoInput:
+      type: object
+      required: [prompt]
+      properties:
+        model: { type: string, examples: [mock-video] }
+        prompt: { type: string, minLength: 1 }
+        seconds:
+          oneOf:
+            - { type: string, pattern: "^[1-9][0-9]*$" }
+            - { type: integer, minimum: 1 }
+        size: { type: string, enum: [1280x720, 720x1280, 1920x1080, 1080x1920, 1792x1024, 1024x1792] }
+        input_reference: { type: string, description: Single first frame as image file or URL or asset ID }
+        project_id: { type: string }
+        max_cost_usd: { type: number, minimum: 0 }
+        seed: { type: integer }
+        audio: { type: boolean }
+        cache: { enum: [default, bypass, refresh, only] }
+    Video:
+      type: object
+      required: [id, object, status, model, mode, created_at, progress]
+      properties:
+        id: { type: string }
+        object: { const: video }
+        status: { enum: [queued, in_progress, completed, failed] }
+        mode: { enum: [dry-run, live, vcr] }
+        model: { type: string }
+        provider: { type: string }
+        prompt: { type: string }
+        progress: { type: integer, minimum: 0, maximum: 100 }
+        created_at: { type: integer }
+        completed_at: { type: [integer, "null"] }
+        seconds: { type: string }
+        size: { type: string }
+        error: { type: [object, "null"] }
+        cache_hit: { type: boolean }
+        cost_usd: { type: number }
     JobRequest:
       type: object
       required: [prompt]

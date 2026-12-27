@@ -18,6 +18,7 @@ func TestWebhookHMACSignatureAndExponentialRetry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { st.Close() })
 	hub := events.NewHub()
 	secret := "whsec_muxgate_test_secret_123"
 

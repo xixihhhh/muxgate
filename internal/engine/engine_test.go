@@ -41,6 +41,7 @@ func newTestEngine(t *testing.T, mode media.Mode, mutateCfg func(*config.Config)
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { st.Close() })
 	v, err := vault.New(cfg.Storage.AssetsDir, "", cfg.Storage.S3)
 	if err != nil {
 		t.Fatal(err)
@@ -238,10 +239,12 @@ func TestWebhookAndIdempotencyAndWALPersistence(t *testing.T) {
 	}
 
 	// Re-open store from disk to verify WAL durability across restarts
+	eng.Store().Close()
 	reopened, err := store.Open(eng.Config().DataDir)
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer reopened.Close()
 	got, ok := reopened.GetJob(j1.ID)
 	if !ok || got.Status != media.StatusSucceeded || len(got.Assets) != 1 {
 		t.Fatalf("WAL reload missed job: ok=%v got=%+v", ok, got)
@@ -256,13 +259,16 @@ func TestRecoverInterruptedAcceptedJobOnce(t *testing.T) {
 	if err := eng.Store().AcceptJob(j, store.SpendEntry{JobID: j.ID, CostUSD: .25, Timestamp: now}); err != nil {
 		t.Fatal(err)
 	}
+	eng.Store().Close()
 	for range 2 {
 		st, err := store.Open(eng.Config().DataDir)
 		if err != nil {
 			t.Fatal(err)
 		}
+		t.Cleanup(func() { st.Close() })
 		restarted := New(eng.cfg, eng.catalog, st, eng.vault, eng.vcr, eng.registry)
 		got, err := restarted.Submit(context.Background(), r)
+		st.Close()
 		if err != nil || got.ID != j.ID || got.RemoteTaskID != "remote" || got.ErrorCode != "interrupted" || st.SpendSummary().TotalSpentUSD != .25 {
 			t.Fatalf("restart %v %v", got, err)
 		}

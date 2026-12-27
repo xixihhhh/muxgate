@@ -403,7 +403,7 @@
         <div class="hero-actions">
           <a class="btn btn-solid" href="#quickstart">Start in 10 Seconds</a>
           <a class="btn" href="#calculator">Savings Calculator</a>
-          <a class="btn" href="https://github.com/xixihhhh/muxgate/releases/latest">Releases v0.4.0</a>
+          <a class="btn" href="https://github.com/xixihhhh/muxgate/releases/latest">Releases v0.5.0</a>
         </div>
         <div class="cmd-bar">
           <code><span class="prompt-sym">$</span>brew install xixihhhh/tap/muxgate &amp;&amp; muxgate serve --mode dry-run</code>
@@ -412,7 +412,7 @@
       </div>
 
       <aside class="hero-spec">
-        <div class="spec-hdr"><span>Hardware Spec</span><span>v0.4.0</span></div>
+        <div class="spec-hdr"><span>Hardware Spec</span><span>v0.5.0</span></div>
         <div class="spec-list">
           <div class="spec-row"><span class="spec-k">Static Binary</span><span class="spec-v">CGO=0</span></div>
           <div class="spec-row"><span class="spec-k">OpenAI Proxy</span><span class="spec-v">1-Line baseURL</span></div>
@@ -579,7 +579,7 @@
   </section>
 
   <footer>
-    <span>MIT LICENSE · MUXGATE v0.4.0 · BUILT IN GO · OPENAPI 3.1</span>
+    <span>MIT LICENSE · MUXGATE v0.5.0 · BUILT IN GO · OPENAPI 3.1</span>
     <span><a href="https://github.com/xixihhhh/muxgate">github.com/xixihhhh/muxgate</a> · <a href="./openapi.yaml">openapi.yaml</a> · <a href="https://github.com/xixihhhh">xixihhhh</a></span>
   </footer>
 </div>
@@ -678,7 +678,7 @@ brew install xixihhhh/tap/muxgate
 scoop bucket add xixihhhh https://github.com/xixihhhh/scoop-bucket && scoop install xixihhhh/muxgate
 
 # Or Go install (Go 1.24+) & launch zero-key dry-run 4-Tab Broadcast Console (http://127.0.0.1:8787)
-go install github.com/xixihhhh/muxgate/cmd/muxgate@v0.4.0
+go install github.com/xixihhhh/muxgate/cmd/muxgate@v0.5.0
 muxgate serve --mode dry-run
 
 # Pre-flight cross-provider price estimate
@@ -700,7 +700,7 @@ curl -s http://127.0.0.1:8787/v1/media/batches/<batch_id>/manifest > resolved-ma
   "mcpServers": {
     "muxgate": {
       "command": "muxgate",
-      "args": ["mcp", "--mode", "dry-run"]
+      "args": ["mcp", "--mode", "dry-run", "--data-dir", ".muxgate-mcp"]
     }
   }
 }

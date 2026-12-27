@@ -8,7 +8,7 @@ import (
 
 func (s *Server) handleMetrics(w http.ResponseWriter, _ *http.Request) {
 	st := s.engine.Budget().Status()
-	active := s.engine.Store().ActiveJobCount()
+	queued, inFlight := s.engine.Store().QueueDepth("")
 	cassettes := s.engine.VCR().Count()
 	provStats := s.engine.ProviderStats()
 	batches := s.engine.Store().ListBatches(0, "", "")
@@ -49,7 +49,14 @@ func (s *Server) handleMetrics(w http.ResponseWriter, _ *http.Request) {
 
 	b.WriteString("# HELP muxgate_jobs_active Currently active async jobs.\n")
 	b.WriteString("# TYPE muxgate_jobs_active gauge\n")
-	fmt.Fprintf(&b, "muxgate_jobs_active %d\n", active)
+	fmt.Fprintf(&b, "muxgate_jobs_active %d\n", queued+inFlight)
+
+	b.WriteString("# HELP muxgate_jobs_queued Jobs waiting for an execution slot.\n# TYPE muxgate_jobs_queued gauge\n")
+	fmt.Fprintf(&b, "muxgate_jobs_queued %d\n", queued)
+	b.WriteString("# HELP muxgate_jobs_in_flight Jobs executing or mirroring media.\n# TYPE muxgate_jobs_in_flight gauge\n")
+	fmt.Fprintf(&b, "muxgate_jobs_in_flight %d\n", inFlight)
+	b.WriteString("# HELP muxgate_reserved_usd USD held for unsettled submissions across all projects.\n# TYPE muxgate_reserved_usd gauge\n")
+	fmt.Fprintf(&b, "muxgate_reserved_usd %.4f\n", st.ReservedUSD)
 
 	b.WriteString("# HELP muxgate_batches_total Total media batches processed.\n")
 	b.WriteString("# TYPE muxgate_batches_total counter\n")

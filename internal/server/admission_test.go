@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -97,10 +99,12 @@ func TestProjectIdempotencySingleFlight(t *testing.T) {
 			if rr := postJob(h, r); rr.Code != http.StatusOK || primary.calls.Load() != 2 {
 				t.Fatalf("scope: %s", rr.Body.String())
 			}
+			eng.Store().Close()
 			disk, err := store.Open(eng.Config().DataDir)
 			if err != nil {
 				t.Fatal(err)
 			}
+			defer disk.Close()
 			a, ok := disk.GetProjectJobByIdempotencyKey("a", "order")
 			b, also := disk.GetProjectJobByIdempotencyKey("b", "order")
 			if !ok || !also || a.ID == b.ID || !unique[a.ID] || disk.SpendSummary().TotalSpentUSD != .8 {
@@ -122,11 +126,21 @@ func TestAdmissionBoundaries(t *testing.T) {
 				return &provider.SubmitResult{TaskID: "task-" + r.JobID, Done: stage == "mirror"}, nil
 			}
 			var persisted atomic.Bool
+			snapshot := t.TempDir()
 			primary.poll = func(s *provider.SubmitResult, r *provider.ProviderRequest) (*provider.PollResult, error) {
-				disk, err := store.Open(eng.Config().DataDir)
+				// Read the committed WAL without opening a competing live writer.
+				b, err := os.ReadFile(filepath.Join(eng.Config().DataDir, "state.wal.jsonl"))
 				if err != nil {
 					return nil, err
 				}
+				if err := os.WriteFile(filepath.Join(snapshot, "state.wal.jsonl"), b, 0600); err != nil {
+					return nil, err
+				}
+				disk, err := store.Open(snapshot)
+				if err != nil {
+					return nil, err
+				}
+				defer disk.Close()
 				j, ok := disk.GetJob(r.JobID)
 				persisted.Store(ok && j.RemoteTaskID == s.TaskID && j.AcceptedAt != nil && disk.SpendSummary().TotalSpentUSD == .4)
 				return nil, errors.New("poll disconnected")

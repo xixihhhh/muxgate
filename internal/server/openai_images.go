@@ -202,6 +202,7 @@ func (s *Server) handleOpenAIImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	setJobHeaders(w, job)
 	if job.Status == media.StatusFailed {
 		s.openaiImageErrors.Add(1)
 		if job.ErrorCode == "budget_exceeded" {
@@ -258,19 +259,9 @@ func (s *Server) handleOpenAIImage(w http.ResponseWriter, r *http.Request) {
 		s.openaiImageMisses.Add(1)
 	}
 
-	w.Header().Set("X-MuxGate-Cache", cacheHeader(job.CacheHit))
-	w.Header().Set("X-MuxGate-Job-Id", job.ID)
-	w.Header().Set("X-MuxGate-Project", job.ProjectID)
-	w.Header().Set("X-MuxGate-Model", job.Model)
-	w.Header().Set("X-MuxGate-Provider", job.Provider)
-	w.Header().Set("X-MuxGate-Cost-USD", strconv.FormatFloat(job.CostUSD, 'f', 4, 64))
-	w.Header().Set("X-MuxGate-Saved-USD", strconv.FormatFloat(job.SavedUSD, 'f', 4, 64))
-	if len(job.Assets) > 0 {
-		w.Header().Set("X-MuxGate-Asset-Id", job.Assets[0].ID)
-	}
-
 	writeJSON(w, http.StatusOK, map[string]any{
 		"created":    job.CreatedAt.Unix(),
+		"mode":       job.Mode,
 		"data":       data,
 		"job_id":     job.ID,
 		"project_id": job.ProjectID,

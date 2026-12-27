@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-27
+
+- Sign in to the console with an in-memory gateway or project key. Unauthorized requests stop refreshing and close the event stream. API keys in query strings are no longer accepted.
+- Probe routes with `GET /v1/capabilities` and method-specific `OPTIONS`. Create, inspect and download videos through `/v1/videos`, sharing project budgets, idempotency and storage with media jobs. Read image mode and job headers with both URL and base64 responses.
+- Report queue depth and outstanding reservations. Refuse a second writer before WAL recovery. Run HTTP and stdio processes with separate data directories.
+- Build non-root amd64 and arm64 images for GHCR. Back up existing volumes and check ownership before upgrading.
+
+
 ## [0.4.0] - 2026-12-27
 
 ### Fixed
@@ -65,7 +73,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - SHA-256 request deduplication cache preventing double-billed retries, pre-flight USD cost estimator, automatic provider fallback chains, local asset mirroring, embedded web dashboard, and native stdio MCP server.
 - Cross-platform static release binaries (`linux`/`darwin`/`windows`) and `<20MB` multi-stage Docker image.
 
-[Unreleased]: https://github.com/xixihhhh/muxgate/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/xixihhhh/muxgate/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/xixihhhh/muxgate/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/xixihhhh/muxgate/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/xixihhhh/muxgate/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/xixihhhh/muxgate/compare/v0.1.1...v0.2.0

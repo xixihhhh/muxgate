@@ -116,10 +116,12 @@ func buildEngine(cfgPath, dataDir, mode, addr string) (*engine.Engine, error) {
 	}
 	v, err := vault.New(cfg.Storage.AssetsDir, cfg.Server.PublicURL, cfg.Storage.S3)
 	if err != nil {
+		st.Close()
 		return nil, err
 	}
 	rec, err := vcr.NewRecorder(cfg.VCR.Dir, cfg.VCR.Record)
 	if err != nil {
+		st.Close()
 		return nil, err
 	}
 	reg := provider.NewRegistry(cfg, nil)
@@ -138,6 +140,7 @@ func cmdServe(args []string) error {
 	if err != nil {
 		return err
 	}
+	defer eng.Store().Close()
 	srv := server.New(eng)
 	httpSrv := &http.Server{
 		Addr:              eng.Config().Server.Addr,
@@ -181,6 +184,7 @@ func cmdMCP(args []string) error {
 	if err != nil {
 		return err
 	}
+	defer eng.Store().Close()
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	return mcp.NewServer(eng).ServeStdio(ctx, os.Stdin, os.Stdout)
@@ -203,6 +207,7 @@ func cmdEstimate(args []string) error {
 	if err != nil {
 		return err
 	}
+	defer eng.Store().Close()
 	resp, err := eng.Estimate(media.EstimateRequest{
 		Model:       *model,
 		Prompt:      *prompt,
@@ -292,6 +297,7 @@ func cmdSubmit(args []string) error {
 		if err != nil {
 			return err
 		}
+		defer eng.Store().Close()
 		j, err := eng.Submit(context.Background(), req)
 		if err != nil {
 			return err
@@ -356,6 +362,7 @@ func cmdBudget(args []string) error {
 		if err != nil {
 			return err
 		}
+		defer eng.Store().Close()
 		st = eng.Budget().Status()
 	}
 
@@ -383,6 +390,7 @@ func cmdDoctor(args []string) error {
 	if err != nil {
 		return err
 	}
+	defer eng.Store().Close()
 	cfg := eng.Config()
 	fmt.Printf("MuxGate Doctor (%s)\n", version.Full())
 	fmt.Printf("Mode:       %s\n", cfg.Mode)

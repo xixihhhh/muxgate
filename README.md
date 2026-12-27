@@ -46,7 +46,7 @@ Text LLM gateways (`LiteLLM`, `New-API`) were built for synchronous token stream
 4. **Burning live money in dev & CI**: Testing a video/image/TTS pipeline without VCR cassettes or deterministic dry-run outputs costs real cash on every CI commit.
 5. **Runaway agent loops & multi-tenant overruns**: One unguarded coding agent loop or unisolated project calling a flagship video model can drain $200 in 10 minutes.
 
-**MuxGate v0.4.0 runs as a single static Go binary (`CGO_ENABLED=0`, `<20MB` scratch Docker image, zero external DB, zero Node/Python runtime).**
+**MuxGate v0.5.0 runs as a single static Go binary (`CGO_ENABLED=0`, `<20MB` scratch Docker image, zero external DB, zero Node/Python runtime).**
 
 <p align="center">
   <img src="./docs/assets/demo.gif" alt="MuxGate 4-Tab Broadcast Media Routing Console live walkthrough — Jobs & Live SSE cache hit savings, live shot-manifest.json Batch run, Asset Vault & Telemetry/Webhooks" width="100%" />
@@ -55,8 +55,14 @@ Text LLM gateways (`LiteLLM`, `New-API`) were built for synchronous token stream
 
 ---
 
-## v0.4.0 reliability and operating limits
+## v0.5.0 reliability and operating limits
 
+- Check `GET /v1/capabilities` and `GET /v1/models?modality=video` before ordering. The former describes HTTP operations, the latter indicates provider configuration and single first-frame support. Neither creates a job or proves paid service availability. Unknown paths return 404 on preflight.
+- `POST /v1/videos` accepts JSON or multipart, e.g. `{"model":"mock-video","prompt":"Sunrise","seconds":"4","size":"1280x720"}`. Supply at most one `input_reference` file, image URL or project asset. Store the returned `id` immediately. Poll `GET /v1/videos/{id}`, then fetch `GET /v1/videos/{id}/content` when completed. Use `DELETE /v1/media/jobs/{id}` for cancellation. Other variants and multi-frame inputs are unsupported.
+- Check `X-MuxGate-Mode` on videos and images, including cached responses. Dry-run fixtures, VCR replays and the mock provider are simulations. Request `response_format: "b64_json"` for inline image bytes or `url` for a vault link.
+- Set `MUXGATE_API_KEY` or `server.api_key` to protect the API. Use Bearer or X-API-Key headers. Query-string secrets are rejected. Console keys stay in page memory and a 401 stops polling and events. Keep the listener private. Health, metrics and immutable `/assets/` links remain public to anyone with network access and the URL.
+- Monitor `muxgate_jobs_queued`, `muxgate_jobs_in_flight` and `muxgate_reserved_usd`. A second process cannot open the same WAL directory. Give stdio a separate directory via `muxgate mcp --mode dry-run --data-dir .muxgate-mcp`.
+- Compose builds locally and runs as UID/GID 65532. Before upgrading an existing volume, back it up and confirm that this user can write to `/data`. Keep the backup for rollback.
 - Send an `Idempotency-Key` per order. Within one project, equivalent retries return the original job, including concurrent requests. Reusing a key with different generation inputs returns HTTP 409.
 - Each provider attempt must fit request, batch, project and gateway limits. A rejected job costs nothing and returns HTTP 402 or 429. A partially successful batch reports its per-item failures and `budget_tripped`.
 - Provider acceptance records the task ID and catalog estimate together before polling. If polling or mirroring fails, check that task with the provider before creating another order. The estimate is conservative and may differ from the provider invoice.
@@ -180,7 +186,7 @@ curl -i -s -X POST http://127.0.0.1:8787/v1/images/generations \
 
 ## MuxGate vs Alternatives
 
-| Capability | **MuxGate v0.4.0** | LiteLLM | New-API / One-API | Raw Vendor SDKs |
+| Capability | **MuxGate v0.5.0** | LiteLLM | New-API / One-API | Raw Vendor SDKs |
 | :--- | :---: | :---: | :---: | :---: |
 | Single static binary (zero DB server) | **Yes** | No (Python + DB) | Go + MySQL/PG | No |
 | **Drop-In OpenAI `/v1/images/generations` Proxy (`url` & `b64_json`, `n`, `X-MuxGate-Cache`)** | **Yes (1-line `baseURL`)** | Partial | Partial | OpenAI only |
@@ -205,7 +211,7 @@ flowchart LR
     HTTP --> Engine
     MCP --> Engine
 
-    subgraph Engine["MuxGate v0.4.0 Core Engine (Single Go Binary)"]
+    subgraph Engine["MuxGate v0.5.0 Core Engine (Single Go Binary)"]
         Tenant["1. Auth & Project Tenant<br/>Bearer Key · X-MuxGate-Project"]
         Cache["2. SHA-256 Content-Addressed Cache<br/>hit · asset_&lt;sha256&gt; refs · +saved_usd"]
         Budget["3. Hard USD Circuit Breaker<br/>Per-Project Daily / Monthly / Per-Job / Batch Cap"]
@@ -239,11 +245,11 @@ scoop install xixihhhh/muxgate
 muxgate serve --mode dry-run
 
 # Option C: Go install (Go 1.24+)
-go install github.com/xixihhhh/muxgate/cmd/muxgate@v0.4.0
+go install github.com/xixihhhh/muxgate/cmd/muxgate@v0.5.0
 muxgate serve --mode dry-run
 
 # Option D: Docker Compose (build from source)
-git clone --branch v0.4.0 https://github.com/xixihhhh/muxgate.git
+git clone --branch v0.5.0 https://github.com/xixihhhh/muxgate.git
 cd muxgate
 docker compose up --build
 ```
@@ -281,7 +287,7 @@ curl -s http://127.0.0.1:8787/v1/providers/stats
 
 ## Zero-Dep TypeScript & Python SDKs
 
-Both SDKs ship right in this repo with **zero third-party dependencies**, full `v0.4.0` API coverage, live SSE streaming, and constant-time HMAC-SHA256 webhook verification:
+Both SDKs ship right in this repo with **zero third-party dependencies**, the unified jobs API, live SSE streaming, and constant-time HMAC-SHA256 webhook verification:
 
 - **TypeScript (`sdk/ts/muxgate.ts`)** — standard Fetch + Web Crypto (Node 20+/24+, Deno, Bun, browsers):
   ```ts
@@ -325,14 +331,14 @@ Every adapter is pure Go, cleanly tested with `httptest.Server`, and configured 
 
 ## Built-in Native MCP Server
 
-Run `muxgate mcp` inside the **exact same Go binary** — zero Node.js, zero Python, zero extra dependencies.
+Download the [v0.5.0 binary](https://github.com/xixihhhh/muxgate/releases/tag/v0.5.0), verify its archive against `SHA256SUMS.txt`, and place the executable on your PATH. Run `muxgate mcp` inside the **exact same Go binary** — zero Node.js, zero Python, zero extra dependencies.
 
 ```json
 {
   "mcpServers": {
     "muxgate": {
       "command": "muxgate",
-      "args": ["mcp", "--mode", "dry-run"]
+      "args": ["mcp", "--mode", "dry-run", "--data-dir", ".muxgate-mcp"]
     }
   }
 }
@@ -346,6 +352,7 @@ npx skills add xixihhhh/muxgate
 
 # Claude Code plugin marketplace
 /plugin marketplace add xixihhhh/muxgate
+/plugin install muxgate --marketplace xixihhhh/muxgate
 ```
 
 ### 10 Budget-Guarded MCP Tools
@@ -371,6 +378,7 @@ Full OpenAPI 3.1 schema: [`docs/openapi.yaml`](./docs/openapi.yaml) (also served
 
 | Method & Path | Description |
 | :--- | :--- |
+| `GET /v1/capabilities` · `POST /v1/videos` · `GET /v1/videos/{id}` · `GET /v1/videos/{id}/content` | Discover, submit, poll and download videos |
 | `POST /v1/media/jobs` · `GET /v1/media/jobs` · `GET/DELETE /v1/media/jobs/{id}` | Unified async jobs (`X-MuxGate-Project`, `Idempotency-Key`, `reference_asset_ids`, `webhook_url`, `webhook_secret`) |
 | `POST /v1/media/batches` · `POST /v1/media/batches/from-manifest` | Bounded-concurrency (`1..16`) batch & `shot-manifest.json` v1.0 matrix execution with hard `max_cost_usd` cap |
 | `GET /v1/media/batches` · `GET /v1/media/batches/{id}` · `GET /v1/media/batches/{id}/manifest` | Inspect batch counters & export resolved `shot-manifest.json` pointing to `/assets/...` |

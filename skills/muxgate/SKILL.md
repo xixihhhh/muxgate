@@ -1,12 +1,18 @@
 ---
 name: muxgate
-description: Operate MuxGate v0.4.0 — the open-source single-binary async multimodal media gateway for AI video (Seedance, Kling, Wan, MiniMax, Veo, Fal, Replicate, ComfyUI), image, and audio/TTS models with a drop-in OpenAI-compatible /v1/images/generations proxy (1-line baseURL swap, url & b64_json, X-MuxGate-Cache), SHA-256 deduplication cache, shot-manifest.json v1.0 batch matrix engine, HMAC-SHA256 webhooks, multi-project quotas, content-addressed Asset Vault uploads, live SSE telemetry, zero-dep TS/Python SDKs, and 10 guarded stdio MCP tools. Use whenever an agent or pipeline needs to estimate costs, proxy OpenAI Images calls with caching & budget guards, render single shots or shot-manifest.json batches with hard USD caps, inspect provider P50/P95 telemetry, manage Vault assets, or run zero-cost dry-run/VCR media tests.
+description: Operate MuxGate v0.5.0 — the open-source single-binary async multimodal media gateway for AI video (Seedance, Kling, Wan, MiniMax, Veo, Fal, Replicate, ComfyUI), image, and audio/TTS models with a drop-in OpenAI-compatible /v1/images/generations proxy (1-line baseURL swap, url & b64_json, X-MuxGate-Cache), SHA-256 deduplication cache, shot-manifest.json v1.0 batch matrix engine, HMAC-SHA256 webhooks, multi-project quotas, content-addressed Asset Vault uploads, live SSE telemetry, zero-dep TS/Python SDKs, and 10 guarded stdio MCP tools. Use whenever an agent or pipeline needs to estimate costs, proxy OpenAI Images calls with caching & budget guards, render single shots or shot-manifest.json batches with hard USD caps, inspect provider P50/P95 telemetry, manage Vault assets, or run zero-cost dry-run/VCR media tests.
 ---
 
-# MuxGate Agent Skill (v0.4.0)
+# MuxGate Agent Skill (v0.5.0)
 
-## v0.4.0 reliability and operating limits
+## v0.5.0 reliability and operating limits
 
+- Check `GET /v1/capabilities` and `GET /v1/models?modality=video` before ordering. The former describes HTTP operations, the latter indicates provider configuration and single first-frame support. Neither creates a job or proves paid service availability. Unknown paths return 404 on preflight.
+- `POST /v1/videos` accepts JSON or multipart, e.g. `{"model":"mock-video","prompt":"Sunrise","seconds":"4","size":"1280x720"}`. Supply at most one `input_reference` file, image URL or project asset. Store the returned `id` immediately. Poll `GET /v1/videos/{id}`, then fetch `GET /v1/videos/{id}/content` when completed. Use `DELETE /v1/media/jobs/{id}` for cancellation. Other variants and multi-frame inputs are unsupported.
+- Check `X-MuxGate-Mode` on videos and images, including cached responses. Dry-run fixtures, VCR replays and the mock provider are simulations. Request `response_format: "b64_json"` for inline image bytes or `url` for a vault link.
+- Set `MUXGATE_API_KEY` or `server.api_key` to protect the API. Use Bearer or X-API-Key headers. Query-string secrets are rejected. Console keys stay in page memory and a 401 stops polling and events. Keep the listener private. Health, metrics and immutable `/assets/` links remain public to anyone with network access and the URL.
+- Monitor `muxgate_jobs_queued`, `muxgate_jobs_in_flight` and `muxgate_reserved_usd`. A second process cannot open the same WAL directory. Give stdio a separate directory via `muxgate mcp --mode dry-run --data-dir .muxgate-mcp`.
+- Compose builds locally and runs as UID/GID 65532. Before upgrading an existing volume, back it up and confirm that this user can write to `/data`. Keep the backup for rollback.
 - Send an `Idempotency-Key` per order. Within one project, equivalent retries return the original job, including concurrent requests. Reusing a key with different generation inputs returns HTTP 409.
 - Each provider attempt must fit request, batch, project and gateway limits. A rejected job costs nothing and returns HTTP 402 or 429. A partially successful batch reports its per-item failures and `budget_tripped`.
 - Provider acceptance records the task ID and catalog estimate together before polling. If polling or mirroring fails, check that task with the provider before creating another order. The estimate is conservative and may differ from the provider invoice.

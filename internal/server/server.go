@@ -91,13 +91,18 @@ func (s *Server) routes() {
 
 	// OpenAI-compatible convenience routes
 	s.mux.HandleFunc("GET /v1/models", s.handleModels)
+	s.mux.HandleFunc("GET /v1/capabilities", s.handleCapabilities)
+	s.mux.HandleFunc("POST /v1/videos", s.handleCreateVideo)
+	s.mux.HandleFunc("GET /v1/videos/{id}", s.handleGetVideo)
+	s.mux.HandleFunc("GET /v1/videos/{id}/content", s.handleVideoContent)
 	s.mux.HandleFunc("POST /v1/videos/generations", s.handleOpenAIVideo)
 	s.mux.HandleFunc("POST /v1/images/generations", s.handleOpenAIImage)
 	s.mux.HandleFunc("POST /v1/audio/speech", s.handleOpenAISpeech)
 
 	// Embedded 4-Tab Broadcast Studio Dashboard
 	staticFS := http.FileServer(http.FS(dashboard.FS()))
-	s.mux.Handle("GET /", staticFS)
+	s.mux.Handle("GET /{$}", staticFS)
+	s.mux.Handle("GET /index.html", staticFS)
 }
 
 func (s *Server) handleOpenAPI(w http.ResponseWriter, _ *http.Request) {
@@ -146,11 +151,16 @@ func (s *Server) handleCreateJob(w http.ResponseWriter, r *http.Request) {
 		req.IdempotencyKey = strings.TrimSpace(r.Header.Get("Idempotency-Key"))
 	}
 	req.ProjectID = s.requestProjectID(r, req.ProjectID)
+	if !s.canAccessProject(r, req.ProjectID) {
+		writeError(w, http.StatusUnauthorized, "unauthorized", "project API key required")
+		return
+	}
 	job, err := s.engine.Submit(r.Context(), req)
 	if err != nil {
 		s.writeEngineError(w, err)
 		return
 	}
+	setJobHeaders(w, job)
 	status := http.StatusAccepted
 	if job.ErrorCode == "budget_exceeded" {
 		status = s.budgetRejectionStatus()
@@ -168,14 +178,13 @@ func (s *Server) handleListJobs(w http.ResponseWriter, r *http.Request) {
 	}
 	status := media.JobStatus(strings.ToLower(strings.TrimSpace(q.Get("status"))))
 	modality := media.Modality(strings.ToLower(strings.TrimSpace(q.Get("modality"))))
-	project := strings.TrimSpace(q.Get("project"))
-	if project == "" {
-		project = strings.TrimSpace(r.Header.Get("X-MuxGate-Project"))
-	}
+	project := projectFilter(r)
 	jobs := s.engine.Store().ListJobsFiltered(limit, status, modality, project)
+	queued, inFlight := s.engine.Store().QueueDepth(project)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"object": "list",
 		"data":   jobs,
+		"active": queued + inFlight,
 		"total":  len(jobs),
 	})
 }
@@ -183,20 +192,26 @@ func (s *Server) handleListJobs(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleGetJob(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	job, ok := s.engine.Store().GetJob(id)
-	if !ok {
+	if !ok || !s.canAccessProject(r, job.ProjectID) {
 		writeError(w, http.StatusNotFound, "not_found", "job not found")
 		return
 	}
+	setJobHeaders(w, job)
 	writeJSON(w, http.StatusOK, job)
 }
 
 func (s *Server) handleDeleteJob(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	if existing, ok := s.engine.Store().GetJob(id); !ok || !s.canAccessProject(r, existing.ProjectID) {
+		writeError(w, http.StatusNotFound, "not_found", "job not found")
+		return
+	}
 	job, err := s.engine.CancelJob(id)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "not_found", err.Error())
 		return
 	}
+	setJobHeaders(w, job)
 	writeJSON(w, http.StatusOK, job)
 }
 
@@ -221,6 +236,10 @@ func (s *Server) handleCreateBatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.ProjectID = s.requestProjectID(r, req.ProjectID)
+	if !s.canAccessProject(r, req.ProjectID) {
+		writeError(w, http.StatusUnauthorized, "unauthorized", "project API key required")
+		return
+	}
 	batch, err := s.engine.SubmitBatch(r.Context(), req)
 	if err != nil {
 		s.writeEngineError(w, err)
@@ -291,6 +310,10 @@ func (s *Server) handleCreateBatchFromManifest(w http.ResponseWriter, r *http.Re
 	}
 
 	req.ProjectID = s.requestProjectID(r, req.ProjectID)
+	if !s.canAccessProject(r, req.ProjectID) {
+		writeError(w, http.StatusUnauthorized, "unauthorized", "project API key required")
+		return
+	}
 	batch, err := s.engine.SubmitManifestBatch(r.Context(), req)
 	if err != nil {
 		s.writeEngineError(w, err)
@@ -312,10 +335,7 @@ func (s *Server) handleListBatches(w http.ResponseWriter, r *http.Request) {
 		limit = l
 	}
 	status := media.BatchStatus(strings.ToLower(strings.TrimSpace(q.Get("status"))))
-	project := strings.TrimSpace(q.Get("project"))
-	if project == "" {
-		project = strings.TrimSpace(r.Header.Get("X-MuxGate-Project"))
-	}
+	project := projectFilter(r)
 	batches := s.engine.Store().ListBatches(limit, status, project)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"object": "list",
@@ -327,7 +347,7 @@ func (s *Server) handleListBatches(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleGetBatch(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	batch, ok := s.engine.Store().GetBatch(id)
-	if !ok {
+	if !ok || !s.canAccessProject(r, batch.ProjectID) {
 		writeError(w, http.StatusNotFound, "not_found", "batch not found")
 		return
 	}
@@ -337,7 +357,7 @@ func (s *Server) handleGetBatch(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleGetBatchManifest(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	batch, ok := s.engine.Store().GetBatch(id)
-	if !ok {
+	if !ok || !s.canAccessProject(r, batch.ProjectID) {
 		writeError(w, http.StatusNotFound, "not_found", "batch not found")
 		return
 	}
@@ -378,8 +398,18 @@ func (s *Server) handleCreateProject(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (s *Server) handleListProjects(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) handleListProjects(w http.ResponseWriter, r *http.Request) {
 	projects := s.engine.ListProjectSummaries()
+	if scoped, ok := r.Context().Value(ctxProjectKey).(string); ok {
+		all := projects
+		projects = nil
+		for _, p := range all {
+			if p.ID == scoped {
+				projects = []media.ProjectSummary{p}
+				break
+			}
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"object": "list",
 		"data":   projects,
@@ -388,13 +418,7 @@ func (s *Server) handleListProjects(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Server) handleBudget(w http.ResponseWriter, r *http.Request) {
-	project := strings.TrimSpace(r.URL.Query().Get("project"))
-	if project == "" {
-		project = strings.TrimSpace(r.Header.Get("X-MuxGate-Project"))
-	}
-	if v, ok := r.Context().Value(ctxProjectKey).(string); ok && v != "" && project == "" {
-		project = v
-	}
+	project := projectFilter(r)
 	writeJSON(w, http.StatusOK, s.engine.Budget().StatusForProject(project))
 }
 
@@ -431,8 +455,8 @@ func (s *Server) handleProviders(w http.ResponseWriter, _ *http.Request) {
 	})
 }
 
-func (s *Server) handleProviderStats(w http.ResponseWriter, _ *http.Request) {
-	stats := s.engine.ProviderStats()
+func (s *Server) handleProviderStats(w http.ResponseWriter, r *http.Request) {
+	stats := s.engine.ProviderStatsForProject(projectFilter(r))
 	var totalReq, totalSucc, totalFail, totalCache, totalFB int64
 	var totalSpend, totalSaved float64
 	for _, st := range stats {
@@ -471,10 +495,7 @@ func (s *Server) handleWebhookDeliveries(w http.ResponseWriter, r *http.Request)
 	if l, err := strconv.Atoi(q.Get("limit")); err == nil && l > 0 && l <= 200 {
 		limit = l
 	}
-	project := strings.TrimSpace(q.Get("project"))
-	if project == "" {
-		project = strings.TrimSpace(r.Header.Get("X-MuxGate-Project"))
-	}
+	project := projectFilter(r)
 	deliveries := s.engine.Store().ListWebhookDeliveries(limit, q.Get("event"), q.Get("status"), project)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"object": "list",
@@ -489,27 +510,21 @@ func (s *Server) handleSSEEvents(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "sse_unsupported", "streaming unsupported by response writer")
 		return
 	}
-	projectFilter := strings.TrimSpace(r.URL.Query().Get("project"))
-	if projectFilter == "" {
-		projectFilter = strings.TrimSpace(r.Header.Get("X-MuxGate-Project"))
-	}
-	if v, ok := r.Context().Value(ctxProjectKey).(string); ok && v != "" && projectFilter == "" {
-		projectFilter = v
-	}
+	selectedProject := projectFilter(r)
 
 	w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
 	w.Header().Set("X-Accel-Buffering", "no")
 
-	ch, cancel := s.engine.Events().Subscribe(projectFilter)
+	ch, cancel := s.engine.Events().Subscribe(selectedProject)
 	defer cancel()
 
 	// Send immediate connected frame
 	hello, _ := json.Marshal(map[string]any{
 		"version":    version.Version,
 		"mode":       s.engine.Config().Mode,
-		"project_id": projectFilter,
+		"project_id": selectedProject,
 		"timestamp":  time.Now().UTC().Format(time.RFC3339),
 	})
 	fmt.Fprintf(w, "event: connected\ndata: %s\n\n", hello)
@@ -660,6 +675,10 @@ func (s *Server) handleUploadAsset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	projectID = s.requestProjectID(r, projectID)
+	if !s.canAccessProject(r, projectID) {
+		writeError(w, http.StatusUnauthorized, "unauthorized", "project API key required")
+		return
+	}
 	asset, dedup, err := s.engine.UploadAsset(r.Context(), data, modality, contentType, filename, projectID, prompt)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "upload_failed", err.Error())
@@ -684,10 +703,7 @@ func (s *Server) handleListAssets(w http.ResponseWriter, r *http.Request) {
 	if l, err := strconv.Atoi(q.Get("limit")); err == nil && l > 0 && l <= 200 {
 		limit = l
 	}
-	project := strings.TrimSpace(q.Get("project"))
-	if project == "" {
-		project = strings.TrimSpace(r.Header.Get("X-MuxGate-Project"))
-	}
+	project := projectFilter(r)
 	assets := s.engine.Store().SearchAssetsFiltered(
 		q.Get("q"),
 		media.Modality(strings.ToLower(q.Get("modality"))),
@@ -705,6 +721,10 @@ func (s *Server) handleListAssets(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleDeleteAsset(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	if a, ok := s.engine.Store().GetAsset(id); !ok || !s.canAccessProject(r, a.ProjectID) {
+		writeError(w, http.StatusNotFound, "asset_not_found", "asset not found")
+		return
+	}
 	if err := s.engine.DeleteAsset(id); err != nil {
 		writeError(w, http.StatusNotFound, "asset_not_found", err.Error())
 		return
@@ -749,7 +769,11 @@ func (s *Server) handleServeAsset(w http.ResponseWriter, r *http.Request) {
 	if metaCT != "" {
 		w.Header().Set("Content-Type", metaCT)
 	}
-	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	if strings.HasPrefix(r.URL.Path, "/v1/") {
+		w.Header().Set("Cache-Control", "private, no-store")
+	} else {
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	}
 	w.Header().Set("ETag", `"`+id+`"`)
 	http.ServeContent(w, r, fullPath, info.ModTime(), f)
 }
@@ -768,6 +792,7 @@ func (s *Server) handleModels(w http.ResponseWriter, r *http.Request) {
 		SupportsAudio     bool               `json:"supports_audio,omitempty"`
 		Local             bool               `json:"local,omitempty"`
 		Configured        bool               `json:"configured"`
+		InputReference    bool               `json:"input_reference"`
 		UpstreamModel     string             `json:"upstream_model"`
 		ResolutionPricing map[string]float64 `json:"resolution_multipliers,omitempty"`
 		Aliases           []string           `json:"aliases,omitempty"`
@@ -785,6 +810,7 @@ func (s *Server) handleModels(w http.ResponseWriter, r *http.Request) {
 			SupportsAudio:     sp.SupportsAudio,
 			Local:             sp.Local,
 			Configured:        s.engine.Registry().IsConfigured(sp.Provider),
+			InputReference:    sp.Modality == media.ModalityVideo && engine.SupportsFirstFrame(sp.Provider),
 			UpstreamModel:     sp.UpstreamModel,
 			ResolutionPricing: sp.ResolutionMultipliers,
 			Aliases:           sp.Aliases,
@@ -851,6 +877,7 @@ func (s *Server) handleOpenAIVideo(w http.ResponseWriter, r *http.Request) {
 		s.writeEngineError(w, err)
 		return
 	}
+	setJobHeaders(w, job)
 	if job.ErrorCode == "budget_exceeded" {
 		writeError(w, s.budgetRejectionStatus(), "budget_exceeded", job.Error)
 		return
@@ -911,6 +938,7 @@ func (s *Server) handleOpenAISpeech(w http.ResponseWriter, r *http.Request) {
 		s.writeEngineError(w, err)
 		return
 	}
+	setJobHeaders(w, job)
 	if job.ErrorCode == "budget_exceeded" {
 		writeError(w, s.budgetRejectionStatus(), "budget_exceeded", job.Error)
 		return
@@ -981,10 +1009,34 @@ func extractBearerToken(r *http.Request) string {
 	if k := strings.TrimSpace(r.Header.Get("X-API-Key")); k != "" {
 		return k
 	}
-	if q := strings.TrimSpace(r.URL.Query().Get("api_key")); q != "" {
-		return q
-	}
 	return ""
+}
+
+// Project tokens always scope reads as well as writes. Global callers can
+// explicitly filter the dashboard without changing their credentials.
+func projectFilter(r *http.Request) string {
+	if scoped, ok := r.Context().Value(ctxProjectKey).(string); ok {
+		return scoped
+	}
+	if h := strings.TrimSpace(r.Header.Get("X-MuxGate-Project")); h != "" {
+		return h
+	}
+	return strings.TrimSpace(r.URL.Query().Get("project"))
+}
+
+func (s *Server) canAccessProject(r *http.Request, project string) bool {
+	project = store.NormalizeProjectID(project)
+	if scoped, ok := r.Context().Value(ctxProjectKey).(string); ok {
+		return scoped == project
+	}
+	if selected := projectFilter(r); selected != "" && selected != project {
+		return false
+	}
+	if key := strings.TrimSpace(s.engine.Config().Server.APIKey); key != "" && key == extractBearerToken(r) {
+		return true
+	}
+	p, ok := s.engine.Store().GetProject(project)
+	return !ok || p.APIKey == ""
 }
 
 func (s *Server) authMiddleware(next http.Handler) http.Handler {
@@ -994,6 +1046,7 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 			return
 		}
 
+		w.Header().Set("Cache-Control", "private, no-store")
 		globalKey := strings.TrimSpace(s.engine.Config().Server.APIKey)
 		reqProjHeader := strings.TrimSpace(r.Header.Get("X-MuxGate-Project"))
 		token := extractBearerToken(r)
@@ -1007,8 +1060,11 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 		// Per-project key check
 		if token != "" {
 			if proj, ok := s.engine.Store().GetProjectByAPIKey(token); ok {
-				if reqProjHeader != "" && reqProjHeader != proj.ID {
-					writeError(w, http.StatusForbidden, "project_key_mismatch", "Bearer key does not belong to requested X-MuxGate-Project")
+				selected := strings.TrimSpace(r.URL.Query().Get("project"))
+				if (reqProjHeader != "" && reqProjHeader != proj.ID) ||
+					(selected != "" && selected != proj.ID) ||
+					(r.Method == http.MethodPost && r.URL.Path == "/v1/projects") {
+					writeError(w, http.StatusForbidden, "project_key_mismatch", "this project key cannot access the requested resource")
 					return
 				}
 				ctx := context.WithValue(r.Context(), ctxProjectKey, proj.ID)
@@ -1024,8 +1080,8 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 		}
 
 		// If target project explicitly requires its own API key, enforce it
-		if reqProjHeader != "" {
-			if proj, ok := s.engine.Store().GetProject(reqProjHeader); ok && proj.APIKey != "" {
+		if selected := projectFilter(r); selected != "" {
+			if proj, ok := s.engine.Store().GetProject(selected); ok && proj.APIKey != "" {
 				writeError(w, http.StatusUnauthorized, "unauthorized", "missing or invalid project Bearer key")
 				return
 			}
@@ -1038,10 +1094,30 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 func (s *Server) corsMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+		w.Header().Set("X-MuxGate-Mode", string(s.engine.Config().Mode))
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-API-Key, X-MuxGate-Project, Idempotency-Key")
-		w.Header().Set("Access-Control-Expose-Headers", "X-MuxGate-Cache, X-MuxGate-Job-Id, X-MuxGate-Asset-Id, X-MuxGate-Project, X-MuxGate-Model, X-MuxGate-Provider, X-MuxGate-Cost-USD, X-MuxGate-Saved-USD")
+		w.Header().Set("Access-Control-Expose-Headers", "Allow, X-MuxGate-Mode, X-MuxGate-Cache, X-MuxGate-Job-Id, X-MuxGate-Asset-Id, X-MuxGate-Project, X-MuxGate-Model, X-MuxGate-Provider, X-MuxGate-Cost-USD, X-MuxGate-Saved-USD")
 		if r.Method == http.MethodOptions {
+			// Ask the same method-aware mux used by real requests. Never report
+			// an arbitrary path as a working generation endpoint.
+			var allowed []string
+			probe := new(http.Request)
+			*probe = *r
+			for _, method := range []string{"GET", "HEAD", "POST", "DELETE"} {
+				probe.Method = method
+				_, pattern := s.mux.Handler(probe)
+				if pattern == "" || (pattern == "GET /v1/videos/{id}" && r.URL.Path == "/v1/videos/generations") {
+					continue
+				}
+				allowed = append(allowed, method)
+			}
+			if len(allowed) == 0 {
+				http.NotFound(w, r)
+				return
+			}
+			methods := strings.Join(append(allowed, "OPTIONS"), ", ")
+			w.Header().Set("Allow", methods)
+			w.Header().Set("Access-Control-Allow-Methods", methods)
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}

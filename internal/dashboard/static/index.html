@@ -575,9 +575,37 @@
   .comp-bar { height: 100%; background: var(--ink-3); }
   .comp-bar.sel { background: var(--signal); }
   .empty { padding: 32px 16px; text-align: center; color: var(--ink-3); font-family: var(--font-mono); font-size: 11.5px; }
+  [hidden], body:not(.connected) .console, body:not(.connected) .backdrop, body.connected #access { display: none !important; }
+  #access { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
+  #access section { width: min(365px, 100%); background: var(--surface); border: 1px solid var(--hairline-strong); border-radius: 10px; padding: 24px; }
+  #access h1 { font-size: 18px; font-weight: 600; letter-spacing: -0.02em; }
+  #access-message { color: var(--ink-2); margin-top: 8px; }
+  #access-form { margin-top: 22px; }
+  #access-form label { color: var(--ink-2); }
+  #access-form .hint { font-size: 12px; color: var(--ink-2); }
+  #access-form .actions { display: flex; gap: 10px; margin-top: 18px; }
+  #access-form .btn { justify-content: center; flex: 1; height: 35px; }
+  @media (max-width: 1140px) { .topbar { height: auto; padding-block: 12px; flex-wrap: wrap; } .top-actions, .brand-cluster { flex-wrap: wrap; } }
 </style>
 </head>
 <body>
+<div id="access">
+  <section aria-labelledby="access-heading">
+    <h1 id="access-heading"><span style="color:var(--signal)">muxgate</span> / Console</h1>
+    <p id="access-message" role="status">Connecting to MuxGate…</p>
+    <form id="access-form" autocomplete="off" hidden>
+      <div class="field">
+        <label for="access-key">Gateway or project API key</label>
+        <input id="access-key" type="password" autocomplete="off" spellcheck="false" required />
+        <p class="hint">The key stays in this tab until you sign out or reload.</p>
+      </div>
+      <div class="actions">
+        <button class="btn btn-solid" type="submit">Sign in</button>
+        <button class="btn" type="button" id="retry-public">Try without key</button>
+      </div>
+    </form>
+  </section>
+</div>
 <div class="console">
   <!-- 52px Topbar -->
   <header class="topbar">
@@ -590,10 +618,10 @@
           <circle cx="19.5" cy="12" r="2.5" fill="#F97316"/>
         </svg>
         <span>muxgate</span>
-        <span id="version-badge" class="brand-ver">0.4.0</span>
+        <span id="version-badge" class="brand-ver">0.5.0</span>
       </div>
       <span class="v-sep"></span>
-      <span class="mode-led"><span id="mode-dot" class="led led-signal"></span><span id="mode-text">DRY-RUN</span></span>
+      <span class="mode-led"><span id="mode-dot" class="led led-off"></span><span id="mode-text">—</span></span>
       <span class="v-sep"></span>
       <span class="mode-led"><span id="sse-dot" class="led led-off"></span><span id="sse-label">SSE CONNECTING</span></span>
     </div>
@@ -602,10 +630,11 @@
       <select id="project-filter" class="proj-select" onchange="onProjectFilterChange()" title="Filter by Project Tenant">
         <option value="">All Projects</option>
       </select>
-      <button class="btn" onclick="openProjectDrawer()">+ Project</button>
+      <button id="create-project" class="btn" onclick="openProjectDrawer()">+ Project</button>
       <a class="btn" href="/openapi.yaml" target="_blank">OpenAPI</a>
       <a class="btn" href="/metrics" target="_blank">Metrics</a>
-      <button class="btn" onclick="refreshAll()">Refresh</button>
+      <button class="btn" onclick="refreshAll(); if (!stream) connectSSE()">Refresh</button>
+      <button class="btn" id="access-toggle" onclick="signOut()">Sign out</button>
       <button class="btn btn-solid" onclick="openDrawer()">+ Run Dry-Run</button>
     </div>
   </header>
@@ -613,30 +642,30 @@
   <!-- 4-Column Shared-Hairline Telemetry Ledger Strip -->
   <section class="telemetry-strip">
     <div class="cell">
-      <div class="cell-hdr"><span>Live Spend</span><span id="kpi-reserved">RESV $0.00</span></div>
-      <div class="cell-val" id="kpi-spend">$0.0000</div>
-      <div class="cell-foot"><span id="kpi-monthly" class="mono">Monthly $0.00</span><span id="kpi-rejections" class="mono">0 blocks</span></div>
+      <div class="cell-hdr"><span>Live Spend</span><span id="kpi-reserved">—</span></div>
+      <div class="cell-val" id="kpi-spend">—</div>
+      <div class="cell-foot"><span id="kpi-monthly" class="mono">—</span><span id="kpi-rejections" class="mono">—</span></div>
     </div>
 
     <div class="cell">
-      <div class="cell-hdr"><span>Saved by Cache</span><span id="kpi-hit-rate" style="color:var(--emerald)">0% HIT</span></div>
-      <div class="cell-val emerald" id="kpi-saved">$0.0000</div>
-      <div class="cell-foot"><span id="kpi-hits" class="mono">0 hits · 0 misses</span><span id="kpi-vcr" class="mono">0 VCR</span></div>
+      <div class="cell-hdr"><span>Saved by Cache</span><span id="kpi-hit-rate" style="color:var(--emerald)">—</span></div>
+      <div class="cell-val emerald" id="kpi-saved">—</div>
+      <div class="cell-foot"><span id="kpi-hits" class="mono">—</span><span id="kpi-vcr" class="mono">—</span></div>
     </div>
 
     <div class="cell">
-      <div class="cell-hdr"><span id="kpi-guard-lbl">Daily USD Guard</span><span id="kpi-daily-cap">CAP $50.00</span></div>
-      <div class="cell-val" id="kpi-daily-rem">$50.00</div>
+      <div class="cell-hdr"><span id="kpi-guard-lbl">Daily USD Guard</span><span id="kpi-daily-cap">—</span></div>
+      <div class="cell-val" id="kpi-daily-rem">—</div>
       <div>
-        <div class="rail-track"><div id="budget-gauge" class="rail-fill" style="width:2%"></div></div>
-        <div class="cell-foot"><span id="kpi-per-job" class="mono">Per-job $10.00</span><span id="kpi-budget-pct" class="mono">0.0% used</span></div>
+        <div class="rail-track"><div id="budget-gauge" class="rail-fill" style="width:0"></div></div>
+        <div class="cell-foot"><span id="kpi-per-job" class="mono">—</span><span id="kpi-budget-pct" class="mono">—</span></div>
       </div>
     </div>
 
     <div class="cell">
-      <div class="cell-hdr"><span>Vault Ledger</span><span id="kpi-active">0 ACTIVE</span></div>
-      <div class="cell-val" id="kpi-jobs">0</div>
-      <div class="cell-foot"><span id="kpi-dry-count" class="mono">0 dry-run</span><span id="kpi-fallbacks" class="mono">0 fallbacks</span></div>
+      <div class="cell-hdr"><span>Vault Ledger</span><span id="kpi-active">—</span></div>
+      <div class="cell-val" id="kpi-jobs">—</div>
+      <div class="cell-foot"><span id="kpi-dry-count" class="mono">—</span><span id="kpi-fallbacks" class="mono">—</span></div>
     </div>
   </section>
 
@@ -644,20 +673,20 @@
   <nav class="console-tabs" aria-label="Console views">
     <div class="tab-list">
       <button class="ctab active" data-tab="jobs" onclick="switchTab('jobs', this)">
-        <span>Jobs &amp; Live SSE</span><span class="tab-badge" id="badge-jobs">0</span>
+        <span>Jobs &amp; Live SSE</span><span class="tab-badge" id="badge-jobs">—</span>
       </button>
       <button class="ctab" data-tab="batch" onclick="switchTab('batch', this)">
-        <span>Batch &amp; Manifest</span><span class="tab-badge" id="badge-batches">0</span>
+        <span>Batch &amp; Manifest</span><span class="tab-badge" id="badge-batches">—</span>
       </button>
       <button class="ctab" data-tab="vault" onclick="switchTab('vault', this)">
-        <span>Asset Vault</span><span class="tab-badge" id="badge-assets">0</span>
+        <span>Asset Vault</span><span class="tab-badge" id="badge-assets">—</span>
       </button>
       <button class="ctab" data-tab="telemetry" onclick="switchTab('telemetry', this)">
-        <span>Telemetry &amp; Webhooks</span><span class="tab-badge" id="badge-webhooks">0</span>
+        <span>Telemetry &amp; Webhooks</span><span class="tab-badge" id="badge-webhooks">—</span>
       </button>
     </div>
     <div class="sse-ticker" id="sse-last-frame">
-      <span class="led led-emerald" style="opacity:0.7"></span>
+      <span class="led led-off" style="opacity:0.7"></span>
       <span>/v1/events awaiting live signal...</span>
     </div>
   </nav>
@@ -811,7 +840,7 @@
   <div id="tab-vault" class="tab-panel">
     <div class="vault-toolbar">
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-        <input id="vault-search" class="search-input" placeholder="Search SHA-256, prompt, filename, model..." oninput="refreshAssets()" />
+        <input id="vault-search" class="search-input" placeholder="Search SHA-256, prompt, filename, model..." oninput="refreshAssets().catch(reportPanelError)" />
         <div class="seg-tabs">
           <button class="seg active" onclick="setVaultSource('', this)">All</button>
           <button class="seg" onclick="setVaultSource('upload', this)">Uploaded</button>
@@ -957,7 +986,7 @@
 
       <div class="est-box">
         <div class="cell-hdr" style="margin-bottom:4px"><span>Pre-Flight Estimate</span><span id="est-provider">—</span></div>
-        <div class="est-num" id="est-price">$0.0000</div>
+        <div class="est-num" id="est-price">—</div>
         <div class="sub-line" id="est-breakdown" style="margin-bottom:10px">Calculating...</div>
         <div id="est-comparisons"></div>
       </div>
@@ -1052,18 +1081,117 @@ let projectsCache = [];
 let selectedJobId = null;
 let selectedBatchId = null;
 let gatewayMode = 'dry-run';
-let sseSource = null;
 let sseLog = [];
 let sseTimer = null;
 
+const accessMessage = document.getElementById('access-message');
+const keyInput = document.getElementById('access-key');
+const loginForm = document.getElementById('access-form');
+const consoleTemplate = document.querySelector('.console').cloneNode(true);
+let session = null;
+let refreshId = 0;
+let refreshTimer;
+let retryTimer;
+let stream = null;
+
+function stopStream() {
+  clearTimeout(retryTimer);
+  clearTimeout(sseTimer);
+  stream?.abort();
+  stream = null;
+  sseLog = [];
+  document.getElementById('sse-feed').replaceChildren();
+  document.getElementById('sse-last-frame').textContent = 'Waiting for events';
+  document.getElementById('sse-count').textContent = '—';
+  document.getElementById('sse-dot').className = 'led led-off';
+  document.getElementById('sse-label').textContent = 'SSE OFF';
+}
+
+function resetSession() {
+  clearInterval(refreshTimer);
+  session?.controller.abort();
+  session = null;
+  refreshId++;
+  stopStream();
+  closeDrawer();
+  closeProjectDrawer();
+  document.body.classList.remove('connected');
+  document.querySelector('.console').replaceWith(consoleTemplate.cloneNode(true));
+  resetSampleManifest();
+  document.querySelectorAll('.backdrop input, .backdrop textarea').forEach(el => { el.value = el.defaultValue; });
+  document.querySelectorAll('#submit-feedback,#proj-feedback,#proj-list-drawer,#est-comparisons').forEach(el => el.replaceChildren());
+  document.getElementById('est-price').textContent = '—';
+  keyInput.value = '';
+  currentProject = currentFilter = vaultSourceFilter = '';
+  jobsCache = batchesCache = assetsCache = projectsCache = allModels = [];
+  selectedJobId = selectedBatchId = null;
+}
+
+function signOut(message = 'Signed out. Enter a key to reconnect.') {
+  resetSession();
+  accessMessage.textContent = message;
+  loginForm.hidden = false;
+  keyInput.focus();
+}
+
+async function request(url, opts = {}) {
+  const active = session;
+  if (!active) throw new Error('Sign in to continue.');
+  const headers = new Headers(opts.headers);
+  if (active.key) headers.set('Authorization', 'Bearer ' + active.key);
+  const signal = opts.signal || active.controller.signal;
+  const res = await fetch(url, { ...opts, headers, signal, cache: 'no-store', mode: 'same-origin', redirect: 'error' });
+  if (session !== active || signal.aborted) throw new DOMException('Session changed', 'AbortError');
+  if (res.status === 401 || res.status === 403) {
+    signOut(active.key ? 'Key rejected. Check the key and try again.' : 'Sign in to see budget, jobs and live events.');
+    throw new Error('Sign in required.');
+  }
+  return res;
+}
+
 async function fetchJSON(url, opts) {
-  const res = await fetch(url, opts);
+  const active = session;
+  const res = await request(url, opts);
   const data = await res.json();
+  if (session !== active) throw new DOMException('Session changed', 'AbortError');
   if (!res.ok) throw new Error(data?.error?.message || ('HTTP ' + res.status));
   return data;
 }
+
+async function signIn(key) {
+  resetSession();
+  loginForm.hidden = true;
+  accessMessage.textContent = 'Connecting to MuxGate…';
+  const active = { key, controller: new AbortController() };
+  session = active;
+  try {
+    // Probe once before starting the dashboard fan-out or a long-lived stream.
+    const caps = await fetchJSON('/v1/capabilities');
+    if (session !== active) return;
+    currentProject = caps.project_id || '';
+    document.getElementById('project-filter').disabled = !!currentProject;
+    document.getElementById('create-project').hidden = !!currentProject;
+    document.getElementById('f-project').readOnly = !!currentProject;
+    document.getElementById('access-toggle').textContent = key ? 'Sign out' : 'Use API key';
+    await refreshAll();
+    if (session !== active) return;
+    document.body.classList.add('connected');
+    const tab = new URLSearchParams(location.search).get('tab');
+    if (['jobs','batch','vault','telemetry'].includes(tab)) switchTab(tab);
+    refreshTimer = setInterval(refreshAll, 8000);
+    connectSSE();
+  } catch {
+    if (session === active) signOut('Cannot reach MuxGate. Check the connection and retry.');
+  }
+}
+loginForm.addEventListener('submit', event => {
+  event.preventDefault();
+  signIn(keyInput.value.trim());
+});
+document.getElementById('retry-public').onclick = () => signIn('');
 function fmtUSD(v) {
-  const n = Number(v || 0);
+  if (!Number.isFinite(v)) return '—';
+  const n = v;
   return '$' + (n >= 10 ? n.toFixed(2) : n.toFixed(4));
 }
 function esc(s) {
@@ -1075,6 +1203,10 @@ function fmtBytes(n) {
   return (n / 1024).toFixed(1) + ' KB';
 }
 
+function reportPanelError(e) {
+  if (session && e.name !== 'AbortError') signOut('Dashboard data unavailable. Reconnect to refresh.');
+}
+
 function switchTab(name, btn) {
   document.querySelectorAll('.ctab').forEach(b => b.classList.remove('active'));
   document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
@@ -1082,41 +1214,58 @@ function switchTab(name, btn) {
   if (targetBtn) targetBtn.classList.add('active');
   const panel = document.getElementById('tab-' + name);
   if (panel) panel.classList.add('active');
-  if (name === 'batch') refreshBatches();
-  if (name === 'vault') refreshAssets();
-  if (name === 'telemetry') refreshTelemetryAndWebhooks();
+  if (name === 'batch') refreshBatches().catch(reportPanelError);
+  if (name === 'vault') refreshAssets().catch(reportPanelError);
+  if (name === 'telemetry') refreshTelemetryAndWebhooks().catch(reportPanelError);
 }
 
-function connectSSE() {
-  if (sseSource) { sseSource.close(); sseSource = null; }
-  const url = '/v1/events' + (currentProject ? ('?project=' + encodeURIComponent(currentProject)) : '');
+async function connectSSE(attempt = 0) {
+  if (!session) return;
+  stopStream();
+  const controller = new AbortController();
+  stream = controller;
+  const url = '/v1/events' + (currentProject ? '?project=' + encodeURIComponent(currentProject) : '');
   const dot = document.getElementById('sse-dot');
-  const lbl = document.getElementById('sse-label');
+  const label = document.getElementById('sse-label');
+  label.textContent = 'SSE CONNECTING';
   try {
-    sseSource = new EventSource(url);
-    const onEvt = (evType) => (e) => {
-      let payload = {};
-      try { payload = JSON.parse(e.data); } catch (_) {}
-      if (evType === 'connected') {
-        dot.className = 'led led-emerald';
-        lbl.textContent = 'SSE LIVE';
+    const res = await request(url, { signal: controller.signal, headers: { Accept: 'text/event-stream' } });
+    if (!res.ok || !res.headers.get('Content-Type')?.startsWith('text/event-stream')) throw new Error();
+    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+    let pending = '';
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (stream !== controller) return;
+      if (done) break;
+      pending += value;
+      const frames = pending.split(/\r?\n\r?\n/);
+      pending = frames.pop();
+      for (const frame of frames) {
+        const type = frame.match(/^event: (.+)$/m)?.[1];
+        const data = frame.match(/^data: (.+)$/m)?.[1];
+        if (!type || !data) continue;
+        const payload = JSON.parse(data);
+        if (type === 'connected') {
+          dot.className = 'led led-emerald';
+          label.textContent = 'SSE LIVE';
+        } else {
+          clearTimeout(sseTimer);
+          sseTimer = setTimeout(refreshAll, 220);
+        }
+        pushSSEFrame(type, payload);
       }
-      pushSSEFrame(evType, payload);
-      if (evType !== 'connected') {
-        clearTimeout(sseTimer);
-        sseTimer = setTimeout(refreshAll, 220);
-      }
-    };
-    ['connected','job.created','job.updated','job.succeeded','job.failed','job.cancelled','batch.created','batch.progress','batch.completed','budget.rejected','webhook.delivered','webhook.failed','asset.uploaded','asset.deleted','project.created'].forEach(t => {
-      sseSource.addEventListener(t, onEvt(t));
-    });
-    sseSource.onerror = () => {
-      dot.className = 'led led-signal';
-      lbl.textContent = 'SSE RETRY';
-    };
-  } catch (err) {
-    dot.className = 'led led-off';
-    lbl.textContent = 'SSE OFF';
+    }
+  } catch {
+    // Authentication failures already cleared the session and cancelled retries.
+  }
+  if (stream !== controller || !session) return;
+  controller.abort();
+  dot.className = 'led led-off';
+  label.textContent = 'SSE OFF';
+  if (attempt < 3) {
+    retryTimer = setTimeout(() => connectSSE(attempt + 1), 1000 * 2 ** attempt);
+  } else {
+    stream = null;
   }
 }
 
@@ -1144,6 +1293,8 @@ function onProjectFilterChange() {
 }
 
 async function refreshAll() {
+  if (!session) return;
+  const id = ++refreshId;
   const projQS = currentProject ? ('&project=' + encodeURIComponent(currentProject)) : '';
   const projOnlyQS = currentProject ? ('?project=' + encodeURIComponent(currentProject)) : '';
   try {
@@ -1156,12 +1307,14 @@ async function refreshAll() {
       fetchJSON('/v1/projects'),
       fetchJSON('/v1/media/batches?limit=25' + projQS),
       fetchJSON('/v1/assets?limit=60' + projQS),
-      fetchJSON('/v1/providers/stats'),
+      fetchJSON('/v1/providers/stats' + projOnlyQS),
       fetchJSON('/v1/webhooks/deliveries?limit=40' + projQS)
     ]);
 
-    gatewayMode = health.mode || 'live';
-    document.getElementById('version-badge').textContent = health.version || '0.4.0';
+    if (!session || id !== refreshId) return;
+    if (![budget.daily_spent_usd, budget.reserved_usd, budget.daily_limit_usd, budget.daily_remaining_usd].every(Number.isFinite)) throw new Error('Budget unavailable');
+    gatewayMode = health.mode;
+    document.getElementById('version-badge').textContent = health.version || '0.5.0';
     document.getElementById('mode-text').textContent = gatewayMode.toUpperCase();
     document.getElementById('mode-dot').className = 'led ' + (gatewayMode === 'live' ? 'led-emerald' : 'led-signal');
 
@@ -1184,7 +1337,7 @@ async function refreshAll() {
     document.getElementById('kpi-vcr').textContent = (budget.vcr_replays || 0) + ' VCR';
 
     document.getElementById('kpi-guard-lbl').textContent = currentProject ? ('Project Cap · ' + currentProject) : 'Daily USD Guard';
-    const cap = budget.daily_limit_usd || 0;
+    const cap = budget.daily_limit_usd;
     document.getElementById('kpi-daily-cap').textContent = cap > 0 ? ('CAP ' + fmtUSD(cap)) : 'UNLIMITED';
     document.getElementById('kpi-daily-rem').textContent = cap > 0 ? fmtUSD(budget.daily_remaining_usd) : '∞';
     document.getElementById('kpi-per-job').textContent = 'Per-job ' + (budget.per_job_limit_usd > 0 ? fmtUSD(budget.per_job_limit_usd) : '∞');
@@ -1195,7 +1348,7 @@ async function refreshAll() {
     gauge.className = 'rail-fill' + (pct > 85 ? ' danger' : '');
 
     document.getElementById('kpi-jobs').textContent = budget.total_jobs || 0;
-    document.getElementById('kpi-active').textContent = (health.active_jobs || 0) + ' ACTIVE';
+    document.getElementById('kpi-active').textContent = (jobsResp.active ?? health.active_jobs) + ' ACTIVE';
     document.getElementById('kpi-dry-count').textContent = (budget.dry_run_jobs || 0) + ' dry-run';
     document.getElementById('kpi-fallbacks').textContent = (budget.fallback_recoveries || 0) + ' fallbacks';
 
@@ -1220,7 +1373,9 @@ async function refreshAll() {
       allModels = modelsResp.data;
       syncModelsByModality();
     }
-  } catch (e) { console.error(e); }
+  } catch {
+    if (session && id === refreshId) signOut('Dashboard data unavailable. Reconnect to see current spending.');
+  }
 }
 
 function syncProjectSelect(list) {
@@ -1375,6 +1530,7 @@ function resetSampleManifest() {
 }
 
 async function runManifestBatch() {
+  if (gatewayMode !== 'dry-run' && !confirm('This batch may use paid services. Submit it now?')) return;
   const stEl = document.getElementById('batch-run-status');
   stEl.style.color = 'var(--ink-2)';
   stEl.textContent = 'Running bounded matrix...';
@@ -1408,7 +1564,9 @@ async function runManifestBatch() {
 
 async function refreshBatches() {
   const qs = currentProject ? ('?project=' + encodeURIComponent(currentProject)) : '';
+  const project = currentProject;
   const resp = await fetchJSON('/v1/media/batches' + qs);
+  if (project !== currentProject) return;
   batchesCache = resp.data || [];
   renderBatches(batchesCache);
 }
@@ -1453,6 +1611,18 @@ function selectBatch(id) {
   renderBatches(batchesCache);
 }
 
+async function downloadManifest() {
+  const id = selectedBatchId;
+  try {
+    const data = await fetchJSON('/v1/media/batches/' + encodeURIComponent(id) + '/manifest');
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], {type: 'application/json'}));
+    link.download = id + '.shot-manifest.json';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  } catch (e) { if (session) alert(e.message); }
+}
+
 function renderBatchDetail(b) {
   const el = document.getElementById('batch-detail');
   if (!b) return;
@@ -1462,7 +1632,7 @@ function renderBatchDetail(b) {
       <div class="pane-title">Items (${b.completed}/${b.total})</div>
       <div style="display:flex;gap:6px">
         <button class="btn btn-xs" onclick="copyText(document.getElementById('resolved-manifest-pre').textContent, this)">Copy Resolved Manifest</button>
-        <a class="btn btn-xs" href="/v1/media/batches/${esc(b.id)}/manifest" target="_blank">Export JSON ↗</a>
+        <button class="btn btn-xs" onclick="downloadManifest()" ${b.resolved_manifest ? '' : 'disabled'}>Export JSON</button>
       </div>
     </div>
     <div style="border:1px solid var(--hairline);border-radius:5px;overflow:hidden">
@@ -1488,7 +1658,7 @@ function setVaultSource(src, btn) {
   vaultSourceFilter = src;
   btn.parentElement.querySelectorAll('.seg').forEach(b => b.classList.remove('active'));
   btn.classList.add('active');
-  refreshAssets();
+  refreshAssets().catch(reportPanelError);
 }
 
 async function refreshAssets() {
@@ -1498,6 +1668,7 @@ async function refreshAssets() {
   if (vaultSourceFilter) params.set('source', vaultSourceFilter);
   if (currentProject) params.set('project', currentProject);
   const resp = await fetchJSON('/v1/assets?' + params.toString());
+  if (currentProject !== (params.get('project') || '')) return;
   assetsCache = resp.data || [];
   document.getElementById('badge-assets').textContent = assetsCache.length;
   renderAssets(assetsCache);
@@ -1544,9 +1715,7 @@ async function uploadVaultFile(input) {
     const fd = new FormData();
     fd.append('file', file);
     if (currentProject) fd.append('project_id', currentProject);
-    const res = await fetch('/v1/assets/upload', { method: 'POST', body: fd });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data?.error?.message || ('HTTP ' + res.status));
+    const data = await fetchJSON('/v1/assets/upload', { method: 'POST', body: fd });
     msg.style.color = 'var(--emerald)';
     msg.textContent = (data.deduplicated ? 'Deduplicated: ' : 'Stored: ') + data.id.slice(0, 22) + '…';
     input.value = '';
@@ -1567,10 +1736,12 @@ async function purgeAsset(id) {
 /* ---- TAB 4: TELEMETRY & WEBHOOKS ---- */
 async function refreshTelemetryAndWebhooks() {
   const projQS = currentProject ? ('?project=' + encodeURIComponent(currentProject)) : '';
+  const project = currentProject;
   const [statsResp, whResp] = await Promise.all([
-    fetchJSON('/v1/providers/stats'),
+    fetchJSON('/v1/providers/stats' + projQS),
     fetchJSON('/v1/webhooks/deliveries' + projQS)
   ]);
+  if (project !== currentProject) return;
   renderTelemetry(statsResp);
   renderWebhooks(whResp.data || []);
 }
@@ -1641,7 +1812,7 @@ function setFilter(mod, btn) {
   refreshAll();
 }
 function openDrawer() {
-  if (currentProject) document.getElementById('f-project').value = currentProject;
+  document.getElementById('f-project').value = currentProject;
   document.getElementById('drawer-backdrop').classList.add('open');
   runEstimate();
 }
@@ -1710,6 +1881,7 @@ async function submitJob(repeat) {
         audio: document.getElementById('f-audio').checked,
         max_cost_usd: Number(document.getElementById('f-max-cost').value || 5),
         project_id: proj,
+        mode: 'dry-run',
         reference_asset_ids: refAsset ? [refAsset] : undefined,
         wait: true
       })
@@ -1746,14 +1918,7 @@ async function createProject() {
   } catch (e) { fb.textContent = 'Error: ' + e.message; }
 }
 
-resetSampleManifest();
-const urlTab = new URLSearchParams(location.search).get('tab');
-if (urlTab && ['jobs','batch','vault','telemetry'].includes(urlTab)) {
-  switchTab(urlTab);
-}
-connectSSE();
-refreshAll();
-setInterval(refreshAll, 8000);
+signIn('');
 </script>
 </body>
 </html>

@@ -101,6 +101,7 @@ type Store struct {
 	mu              sync.RWMutex
 	dir             string
 	walPath         string
+	writer          *os.File
 	jobs            map[string]*media.Job
 	jobOrder        []string
 	cacheIndex      map[string]string // cacheKey -> succeeded jobID
@@ -123,7 +124,13 @@ func Open(dir string) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, fmt.Errorf("create data dir %s: %w", dir, err)
 	}
+	// Acquire before WAL replay, which can repair a torn last record.
+	writer, err := lockWriter(filepath.Join(dir, ".muxgate.lock"))
+	if err != nil {
+		return nil, fmt.Errorf("cannot lock data directory %q for writing (another MuxGate writer may be running): %w", dir, err)
+	}
 	s := &Store{
+		writer:          writer,
 		dir:             dir,
 		walPath:         filepath.Join(dir, "state.wal.jsonl"),
 		jobs:            make(map[string]*media.Job),
@@ -138,9 +145,23 @@ func Open(dir string) (*Store, error) {
 		nowFunc:         time.Now,
 	}
 	if err := s.replayWAL(); err != nil {
+		_ = writer.Close()
 		return nil, err
 	}
 	return s, nil
+}
+
+// Close releases the writer lock. Subsequent writes fail, even after a
+// different process opens the directory.
+func (s *Store) Close() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.writer == nil {
+		return nil
+	}
+	err := s.writer.Close()
+	s.writer = nil
+	return err
 }
 
 func (s *Store) replayWAL() error {
@@ -308,6 +329,9 @@ func applyCounter(c *Counters, name string, delta int64) {
 }
 
 func (s *Store) appendWALLocked(rec walRecord) error {
+	if s.writer == nil {
+		return os.ErrClosed
+	}
 	b, err := json.Marshal(rec)
 	if err != nil {
 		return err
@@ -836,7 +860,7 @@ func (s *Store) SpendSummaryForProject(projectID string) SpendSummary {
 }
 
 // ProviderStats computes per-provider request count, success rate %, P50/P95 latency, spend, saved USD, and fallback recoveries.
-func (s *Store) ProviderStats(providerNames []string, isConfigured func(string) bool, isLocal func(string) bool, modelCounts map[string]int) []media.ProviderStats {
+func (s *Store) ProviderStats(providerNames []string, isConfigured func(string) bool, isLocal func(string) bool, modelCounts map[string]int, project string) []media.ProviderStats {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -865,7 +889,7 @@ func (s *Store) ProviderStats(providerNames []string, isConfigured func(string) 
 	}
 
 	for _, j := range s.jobs {
-		if j == nil {
+		if j == nil || (project != "" && j.ProjectID != project) {
 			continue
 		}
 		if j.CacheHit {
@@ -987,15 +1011,26 @@ func latencyPercentiles(vals []int64) (p50, p95, avg int64) {
 
 // ActiveJobCount returns count of jobs currently queued, running, or mirroring.
 func (s *Store) ActiveJobCount() int {
+	queued, inFlight := s.QueueDepth("")
+	return queued + inFlight
+}
+
+// QueueDepth takes both counts from the same snapshot.
+func (s *Store) QueueDepth(project string) (queued, inFlight int) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	n := 0
 	for _, j := range s.jobs {
-		if !j.Status.IsTerminal() {
-			n++
+		if project != "" && j.ProjectID != project {
+			continue
+		}
+		switch j.Status {
+		case media.StatusQueued:
+			queued++
+		case media.StatusRunning, media.StatusMirroring:
+			inFlight++
 		}
 	}
-	return n
+	return
 }
 
 func cloneJob(j *media.Job) *media.Job {

@@ -14,6 +14,7 @@ func TestBudgetGuardReserveCommitRelease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { st.Close() })
 	g := NewGuard(config.BudgetConfig{DailyUSD: 2.0, MonthlyUSD: 10.0, PerJobUSD: 1.5}, st)
 
 	// Per-job limit breach
@@ -52,6 +53,7 @@ func TestPerProjectBudgetIsolation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { st.Close() })
 	_ = st.SaveProject(&media.Project{ID: "alpha", Name: "Alpha Studio", DailyLimitUSD: 1.0, MonthlyLimitUSD: 5.0, PerJobLimitUSD: 1.0})
 	_ = st.SaveProject(&media.Project{ID: "beta", Name: "Beta Ads", DailyLimitUSD: 3.0, MonthlyLimitUSD: 10.0, PerJobLimitUSD: 2.0})
 
@@ -99,6 +101,7 @@ func TestCheckForProjectEnforcesAllCapsWithoutReservation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { st.Close() })
 	_ = st.SaveProject(&media.Project{ID: "dry-proj", Name: "Dry Project", DailyLimitUSD: 0.05, MonthlyLimitUSD: 1.0, PerJobLimitUSD: 0.04})
 	g := NewGuard(config.BudgetConfig{DailyUSD: 50.0, MonthlyUSD: 500.0, PerJobUSD: 10.0}, st)
 

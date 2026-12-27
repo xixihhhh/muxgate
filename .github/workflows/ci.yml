@@ -13,8 +13,10 @@ jobs:
     name: Test & Vet (Go 1.24)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.24"
           cache: true
@@ -27,12 +29,14 @@ jobs:
     name: Zero-Dep SDK Tests (TypeScript & Python)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.24"
           cache: true
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
       - name: TypeScript SDK tests
@@ -57,9 +61,13 @@ jobs:
             goarch: amd64
           - goos: windows
             goarch: amd64
+          - goos: windows
+            goarch: arm64
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.24"
           cache: true
@@ -78,7 +86,9 @@ jobs:
     name: Docker Build (<20MB Check)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Build Docker image
         run: |
           docker build -t muxgate:ci .
@@ -86,3 +96,14 @@ jobs:
           size_mb=$(awk "BEGIN {printf \"%.2f\", ${size_bytes}/1048576}")
           echo "MuxGate Docker image size: ${size_mb} MB (${size_bytes} bytes)"
           test "${size_bytes}" -lt 20971520
+      - name: Smoke-test non-root writes, dry-run and MCP
+        run: |
+          set -euo pipefail
+          test "$(docker inspect muxgate:ci --format '{{.Config.User}}')" = '65532:65532'
+          docker compose config -q
+          id=$(docker run -d --rm --read-only --cap-drop=ALL --security-opt no-new-privileges -p 127.0.0.1:8787:8787 muxgate:ci)
+          trap 'docker logs "$id"; docker stop "$id"' EXIT
+          curl -fsS --retry 6 --retry-connrefused http://127.0.0.1:8787/healthz | jq -e '.mode=="dry-run"'
+          curl -fsS http://127.0.0.1:8787/v1/videos -H 'Content-Type: application/json' \
+            -d '{"model":"mock-video","prompt":"CI"}' | jq -e '.status=="completed" and .cost_usd==0'
+          echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | docker run --rm -i muxgate:ci mcp --mode dry-run | jq -e '.result.tools | length==10'

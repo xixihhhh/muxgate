@@ -46,7 +46,7 @@
 4. **开发与 CI 测试疯狂烧真钱**：没有离线 VCR 录播与零成本合成视频/图片/音频 `dry-run` 模式，跑一次端到端测试就烧掉几美元。
 5. **Agent 死循环与多项目失控账单**：自主 Coding Agent 一旦进入重试循环，十几分钟就能刷爆 API 额度。
 
-**MuxGate v0.4.0 用一个纯 Go 静态二进制（`CGO_ENABLED=0`，`<20MB` scratch Docker 镜像，零外部数据库，零 Node/Python 依赖）提供本地媒体网关。**
+**MuxGate v0.5.0 用一个纯 Go 静态二进制（`CGO_ENABLED=0`，`<20MB` scratch Docker 镜像，零外部数据库，零 Node/Python 依赖）提供本地媒体网关。**
 
 <p align="center">
   <img src="./docs/assets/demo.gif" alt="MuxGate 四标签广电级控制台真实交互录屏：Jobs & Live SSE 缓存省钱、Batch & Manifest 批量渲染、Asset Vault 与 Telemetry/Webhooks" width="100%" />
@@ -55,8 +55,14 @@
 
 ---
 
-## v0.4.0 的重试、预算和恢复边界
+## v0.5.0 的重试、预算和恢复边界
 
+- 先读 `GET /v1/capabilities` 和 `GET /v1/models?modality=video`，检查路由、配置和单首帧支持。两者不下单，也不代表付费服务已验证。未知路径的预检返回 404。
+- `POST /v1/videos` 接受 JSON 或 multipart。可用 `{"model":"mock-video","prompt":"Sunrise","seconds":"4","size":"1280x720"}` 测试。最多传一张 `input_reference` 首帧文件、图片 URL 或本项目资产。立即保存返回的 `id`，轮询 `GET /v1/videos/{id}`，完成后取 `GET /v1/videos/{id}/content`。取消走 `DELETE /v1/media/jobs/{id}`。暂不支持多帧、缩略图和精灵图。
+- 图片支持 `response_format` 设为 `b64_json` 或 `url`。图片和视频都要检查 `X-MuxGate-Mode`，包括缓存命中。dry-run、VCR 回放和 mock 供应商均属模拟。
+- 用 `MUXGATE_API_KEY` 或 `server.api_key` 开启鉴权。请求使用 Bearer 或 X-API-Key 头，URL 查询参数里的密钥已停用。控制台只在当前页面内存保留密钥，401 后停止轮询和事件订阅。健康检查、指标和已知的 `/assets/` 链接仍可直接读取，请限制服务的网络访问。
+- 监控 `muxgate_jobs_queued`、`muxgate_jobs_in_flight` 和 `muxgate_reserved_usd`。同一 WAL 目录只允许一个进程写入，stdio 服务可用 `muxgate mcp --mode dry-run --data-dir .muxgate-mcp` 隔离。
+- Compose 仍从源码构建，容器以 UID/GID 65532 运行。升级旧卷前请先备份，再检查该用户是否可写 `/data`，保留备份用于回滚。
 - 每笔订单使用独立的 `Idempotency-Key`。同项目同参数的并发重试会拿到同一个任务，换参数复用同键返回 409。
 - 每次提交以及切换备用模型前，都会检查请求、批次、项目和全局预算。超限返回 402 或 429，部分成功的批次在明细中标出失败项及 `budget_tripped`。
 - 供应商受理后，网关先把远端任务 ID 和目录估价一同写入日志。轮询或下载失败不会再下单。估算费用可能与供应商最终账单有差异，重试前请先核对原任务。
@@ -152,11 +158,11 @@ scoop install xixihhhh/muxgate
 muxgate serve --mode dry-run
 
 # 方式三：Go 安装（Go 1.24+）
-go install github.com/xixihhhh/muxgate/cmd/muxgate@v0.4.0
+go install github.com/xixihhhh/muxgate/cmd/muxgate@v0.5.0
 muxgate serve --mode dry-run
 
 # 方式四：Docker Compose 本地源码构建
-git clone --branch v0.4.0 https://github.com/xixihhhh/muxgate.git
+git clone --branch v0.5.0 https://github.com/xixihhhh/muxgate.git
 cd muxgate
 docker compose up --build
 ```
@@ -207,7 +213,7 @@ curl -s http://127.0.0.1:8787/v1/providers/stats
   "mcpServers": {
     "muxgate": {
       "command": "muxgate",
-      "args": ["mcp", "--mode", "dry-run"]
+      "args": ["mcp", "--mode", "dry-run", "--data-dir", ".muxgate-mcp"]
     }
   }
 }

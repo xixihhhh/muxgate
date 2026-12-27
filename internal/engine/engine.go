@@ -232,6 +232,10 @@ func (e *Engine) DeleteAsset(assetID string) error {
 
 // ProviderStats returns per-provider telemetry (requests, success rate %, P50/P95 latency, spend, fallbacks).
 func (e *Engine) ProviderStats() []media.ProviderStats {
+	return e.ProviderStatsForProject("")
+}
+
+func (e *Engine) ProviderStatsForProject(project string) []media.ProviderStats {
 	health := e.registry.HealthList()
 	names := make([]string, 0, len(health))
 	localMap := make(map[string]bool, len(health))
@@ -244,7 +248,7 @@ func (e *Engine) ProviderStats() []media.ProviderStats {
 	for _, m := range models {
 		counts[m.Provider]++
 	}
-	return e.store.ProviderStats(names, e.registry.IsConfigured, func(p string) bool { return localMap[p] }, counts)
+	return e.store.ProviderStats(names, e.registry.IsConfigured, func(p string) bool { return localMap[p] }, counts, project)
 }
 
 // Submit creates and schedules (or immediately satisfies via cache/dry-run/vcr) a media job.
@@ -1192,6 +1196,9 @@ func newBatchID() string {
 // Only use files registered in the current project. Keep base64 payloads on
 // the transient provider request, never in the job WAL or event snapshots.
 func (e *Engine) resolveInputAssets(r *media.JobRequest, adapter string) error {
+	if r.InputImageURL != "" && !SupportsFirstFrame(adapter) {
+		return fmt.Errorf("%s does not support a first frame", adapter)
+	}
 	if len(r.ReferenceAssetIDs)+len(r.ReferenceURLs) > 0 && adapter != "seedance" && adapter != "mock" {
 		return fmt.Errorf("%s does not support reference images", adapter)
 	}
@@ -1237,4 +1244,12 @@ func (e *Engine) resolveInputAssets(r *media.JobRequest, adapter string) error {
 	r.ReferenceURLs = refs
 	r.ReferenceAssetIDs = nil
 	return nil
+}
+
+func SupportsFirstFrame(provider string) bool {
+	switch provider {
+	case "seedance", "kling", "wan", "minimax", "fal", "mock":
+		return true
+	}
+	return false
 }

@@ -28,7 +28,11 @@ func newTestServer(t *testing.T, mode media.Mode) *httptest.Server {
 	cfg.Storage.AssetsDir = filepath.Join(dir, "assets")
 	cfg.VCR.Dir = filepath.Join(dir, "cassettes")
 	cat, _ := catalog.LoadDefault()
-	st, _ := store.Open(cfg.DataDir)
+	st, err := store.Open(cfg.DataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
 	v, _ := vault.New(cfg.Storage.AssetsDir, "", cfg.Storage.S3)
 	rec, _ := vcr.NewRecorder(cfg.VCR.Dir, true)
 	reg := provider.NewRegistry(cfg, nil)
