@@ -3,6 +3,7 @@
 > Open-source single-binary (Go) Async Multimodal Media Gateway for AI Video, Image & Audio models (Seedance, Kling, Wan, MiniMax, Veo, Luma, Runway, Fal, Replicate, OpenAI, ComfyUI, Mock). Includes a drop-in OpenAI-compatible `POST /v1/images/generations` proxy (1-line `baseURL` swap, `url` & `b64_json`, `X-MuxGate-Cache`), SHA-256 content-addressed cache, `shot-manifest.json` v1.0 batch matrix engine, Auto-Mirror Asset Vault, HMAC-SHA256 webhooks, multi-project USD quotas, live SSE, OpenAPI 3.1, zero-dep TS/Python SDKs, and 10-tool native stdio MCP server.
 
 - Website: https://xixihhhh.github.io/muxgate/
+- [15-second budget and freeze sandbox](https://xixihhhh.github.io/muxgate/budget-sandbox.html) simulates same-key conflicts, unchanged retries, project caps, freeze and cost exports offline. Adapter contract fixtures do not verify paid provider access.
 - Repository: https://github.com/xixihhhh/muxgate
 - OpenAPI 3.1 Spec: https://xixihhhh.github.io/muxgate/openapi.yaml
 - Releases: https://github.com/xixihhhh/muxgate/releases/latest

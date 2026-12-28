@@ -1,4 +1,9 @@
 <p align="center">
+  <a href="https://xixihhhh.github.io/muxgate/budget-sandbox.html"><strong>Try the 15-second budget sandbox · Send 6 requests without installing anything</strong></a><br>
+  Change the prompt under the same key to trigger a conflict, or replay it unchanged to reuse the job. Offline simulation. Providers determine actual billing.
+</p>
+
+<p align="center">
   <a href="https://xixihhhh.github.io/muxgate/">
     <img src="./docs/assets/social-preview.png" alt="MuxGate — Open-Source Async Multimodal Media Gateway" width="100%" />
   </a>

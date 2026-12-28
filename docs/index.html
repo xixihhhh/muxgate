@@ -3,15 +3,86 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>muxgate — Open-Source Async Multimodal Media Gateway</title>
-<meta name="description" content="One local gateway for AI video, image & audio models (Seedance, Kling, Wan, MiniMax, Veo, Luma, Runway, Fal, Replicate, OpenAI, ComfyUI). Single Go binary with drop-in OpenAI /v1/images/generations proxy, SHA-256 cache, shot-manifest.json batch engine, HMAC webhooks, multi-project quotas, Asset Vault, live SSE, OpenAPI 3.1, zero-dep TS/Python SDKs & 10-tool stdio MCP." />
-<meta property="og:title" content="muxgate — One Local Gateway for AI Video, Image & Audio" />
-<meta property="og:description" content="Drop-in OpenAI /v1/images/generations proxy + stop double-billing retried video jobs and chasing expired CDN links. Single Go binary with SHA-256 cache, shot-manifest.json batch matrix, HMAC webhooks, multi-project quotas, live SSE & 10-tool stdio MCP." />
+<title>MuxGate · AI video gateway with budget limits and emergency freeze</title>
+<meta name="description" content="Run one local gateway for AI video, image and audio jobs. Test project limits, idempotent retries, emergency freezes and cost exports in an offline browser sandbox." />
+<meta property="og:title" content="MuxGate · AI video gateway with budget limits and emergency freeze" />
+<meta property="og:description" content="Run one local gateway for AI video, image and audio jobs. Test project limits, idempotent retries, emergency freezes and cost exports in an offline browser sandbox." />
 <meta property="og:image" content="https://xixihhhh.github.io/muxgate/assets/social-preview.png" />
 <meta property="og:url" content="https://xixihhhh.github.io/muxgate/" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:image" content="https://xixihhhh.github.io/muxgate/assets/social-preview.png" />
 <link rel="canonical" href="https://xixihhhh.github.io/muxgate/" />
+<link rel="icon" href="data:,">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "MuxGate",
+  "softwareVersion": "0.6.0",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "macOS, Linux, Windows",
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+  },
+  "description": "Run one local gateway for AI video, image and audio jobs. Test project limits, idempotent retries, emergency freezes and cost exports in an offline browser sandbox.",
+  "url": "https://xixihhhh.github.io/muxgate/",
+  "license": "https://opensource.org/licenses/MIT",
+  "sameAs": [
+    "https://github.com/xixihhhh/muxgate"
+  ],
+  "inLanguage": "en",
+  "image": "https://xixihhhh.github.io/muxgate/assets/social-preview.png",
+  "featureList": [
+    "Project budgets",
+    "Idempotent media requests",
+    "Persistent submission freeze",
+    "CSV and JSON cost exports"
+  ]
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "inLanguage": "en",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "Do identical retries return 409?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "An identical request with the same Idempotency-Key in the same project reuses the job. Changing the prompt under that key returns 409 Conflict. The sandbox sends six different prompts under one key."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "What happens when I freeze the gateway?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "An administrator can pause all seven submission routes with POST /v1/admin/freeze. New generation requests return 503 service_frozen. The freeze survives a restart. Existing tasks remain queryable and completed assets stay downloadable."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "What does the budget guard count?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "The gateway checks committed spend, outstanding reservations and the new estimate against the project limit. Over-budget requests return 402 by default or 429 when configured. Export the committed ledger as CSV or JSON. Provider invoices determine actual charges."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Have the video adapters been tested against paid services?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "The Luma, Runway and Sora-compatible adapters use offline contract fixtures and recorded responses. The default host refuses new Sora orders. A compatible service must be configured separately. Verify paid availability and prices with your provider."
+      }
+    }
+  ]
+}
+</script>
 <style>
   :root, [data-theme="dark"] {
     --bg: #09090B;
@@ -365,6 +436,26 @@
     font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 11.5px; color: var(--ink-3);
   }
   footer a:hover { color: var(--ink); }
+  .sandbox-link { background: #ff8849; border-color: #ff8849; color: #21180e; min-height: 42px; }
+  .sandbox-link:hover { color: #21180e; border-color: #ffa673; background: #ffa673; }
+  .adapter-note { margin-top: 14px; color: var(--ink-2); font-size: 13px; }
+  .adapter-note a { text-decoration: underline; }
+  #code-view h3 { padding: 14px 28px; font-size: 15px; }
+  #code-view pre, .cmd-bar code { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .cmd-bar { display: flex; width: fit-content; }
+  .cmd-bar button { flex-shrink: 0; }
+  .interactive #code-view h3, .interactive .example-only,
+  html:not(.interactive) :is(.code-bar, .cmd-bar button, #theme-btn, .calc-controls) { display: none; }
+  html:not(.interactive) .calc-grid { grid-template-columns: 1fr; }
+  @media (max-width: 560px) {
+    .nav-inner { gap: 8px; padding: 0 14px; }
+    .nav-right { gap: 5px; }
+    .nav-right .btn { padding: 0 7px; }
+    .hero-main { padding-top: 32px; }
+    .hero-grid, .calc-grid { grid-template-columns: minmax(0, 1fr); }
+    .hero-actions .sandbox-link { flex-basis: 100%; justify-content: center; }
+    #code-view pre { padding: 18px; }
+  }
 </style>
 </head>
 <body>
@@ -399,9 +490,10 @@
       <div class="hero-main">
         <div class="eyebrow"><span class="dot-sig"></span>Single Go Binary · MIT · 10-Tool Native MCP · OpenAPI 3.1</div>
         <h1>One local gateway for AI <span class="signal">video</span>, image &amp; audio.</h1>
-        <p class="hero-sub">Drop-in OpenAI-compatible <code>/v1/images/generations</code> proxy (1-line <code>baseURL</code> swap) plus async video &amp; audio routing for Seedance, Kling, Luma, Runway, and more. Pause new submissions, keep accepted jobs running and export project costs in one local console.</p>
+        <p class="hero-sub">Route video, image and audio jobs through one local gateway. Set project budgets, reuse jobs on retries and pause new submissions while keeping completed media available.</p>
         <div class="hero-actions">
-          <a class="btn btn-solid" href="#quickstart">Start in 10 Seconds</a>
+          <a class="btn btn-solid sandbox-link" href="budget-sandbox.html">Try the 15s budget sandbox</a>
+          <a class="btn" href="#quickstart">Quick start</a>
           <a class="btn" href="#calculator">Savings Calculator</a>
           <a class="btn" href="https://github.com/xixihhhh/muxgate/releases/latest">Releases v0.6.0</a>
         </div>
@@ -409,6 +501,7 @@
           <code><span class="prompt-sym">$</span>brew install xixihhhh/tap/muxgate &amp;&amp; muxgate serve --mode dry-run</code>
           <button class="btn btn-sm" style="height:24px;padding:0 9px;font-size:11px" onclick="copyInstall(this)">Copy</button>
         </div>
+        <p class="adapter-note">No install or provider calls in the sandbox. Video adapters use <a href="#faq">offline contract tests</a>. Check paid access and billing with your provider.</p>
       </div>
 
       <aside class="hero-spec">
@@ -439,7 +532,7 @@
         <div class="sec-k">01 · Middleware Pillars</div>
         <h2>Machined for expensive async media jobs.</h2>
       </div>
-      <p>Text LLM gateways optimize token latency. MuxGate protects $0.50–$4.05 video renders, media asset permanence, and autonomous agent spend.</p>
+      <p>Set limits before sending jobs upstream, mirror completed files and inspect costs by project.</p>
     </div>
     <div class="bento-4">
       <div class="bento-cell">
@@ -471,7 +564,7 @@
         <div class="sec-k">02 · Cost Telemetry</div>
         <h2>Cache &amp; Multi-Provider Savings Calculator</h2>
       </div>
-      <p>Model your real monthly pipeline volume across Seedance, Kling, Wan, MiniMax, Veo, and local ComfyUI.</p>
+      <p>Explore monthly estimates using sample rates. Check your provider’s invoice for actual charges.</p>
     </div>
 
     <div class="calc-grid">
@@ -518,6 +611,7 @@
       </div>
 
       <div class="calc-ledger">
+        <p class="example-only">Example using 600 five-second Seedance 2.5 clips at 1080p with audio and a 35% cache hit rate.</p>
         <div>
           <div class="save-label"><span class="dot-em"></span>Estimated Monthly Cache Savings</div>
           <div class="save-big" id="r-saved">$182.70</div>
@@ -551,7 +645,85 @@
       </div>
       <button class="btn btn-sm" id="copy-btn" onclick="copySnippet()">Copy</button>
     </div>
-    <pre id="code-view"></pre>
+    <div id="code-view">
+      <h3>OpenAI Drop-In</h3>
+      <pre id="snippet-openai">// 1-line baseURL swap for OpenAI SDK, Vercel AI SDK, or LangChain
+// -&gt; SHA-256 cache (X-MuxGate-Cache: HIT/MISS), Auto-Mirror Vault, project budget guard &amp; /metrics!
+import OpenAI from "openai";
+
+const openai = new OpenAI({
+  baseURL: "http://127.0.0.1:8787/v1",
+  apiKey: process.env.MUXGATE_PROJECT_KEY ?? "muxgate",
+  defaultHeaders: { "X-MuxGate-Project": "studio-tokyo" },
+});
+
+const res = await openai.images.generate({
+  model: "gpt-image-1", // or "dall-e-3", "fal-flux-pro", "wan-image-2.5", "mock-image"
+  prompt: "Minimalist brushed titanium espresso machine",
+  size: "1792x1024",
+  n: 2,
+  response_format: "url", // or "b64_json" (both share the exact same vaulted SHA-256 cache!)
+});
+
+// Python SDK / LangChain:
+// client = OpenAI(base_url="http://127.0.0.1:8787/v1", api_key="muxgate")
+// Vercel AI SDK:
+// const muxgate = createOpenAI({ baseURL: "http://127.0.0.1:8787/v1", apiKey: "muxgate" });</pre>
+      <h3>Quick Start</h3>
+      <pre id="snippet-cli"># Homebrew (macOS / Linux)
+brew install xixihhhh/tap/muxgate
+
+# Scoop (Windows)
+scoop bucket add xixihhhh https://github.com/xixihhhh/scoop-bucket &amp;&amp; scoop install xixihhhh/muxgate
+
+# Or Go install (Go 1.24+) &amp; launch zero-key dry-run 4-Tab Broadcast Console (http://127.0.0.1:8787)
+go install github.com/xixihhhh/muxgate/cmd/muxgate@v0.6.0
+muxgate serve --mode dry-run
+
+# Pre-flight cross-provider price estimate
+muxgate estimate --model seedance-2.5 --duration 5 --resolution 1080p --audio --compare
+
+# Upload content-addressed reference asset (asset_&lt;sha256&gt;) &amp; inspect OpenAPI 3.1
+curl -s -X POST http://127.0.0.1:8787/v1/assets/upload -F "file=@hero.png"
+curl -s http://127.0.0.1:8787/openapi.yaml | head -n 12</pre>
+      <h3>Batch Manifest</h3>
+      <pre id="snippet-batch"># Ingest a shot-manifest.json v1.0 directly with 4 bounded workers &amp; hard $8.00 cap
+curl -s -X POST "http://127.0.0.1:8787/v1/media/batches/from-manifest?model=seedance-2.5&amp;concurrency=4&amp;max_cost_usd=8&amp;wait=true" \
+  -H "Content-Type: application/json" \
+  -H "X-MuxGate-Project: studio-tokyo" \
+  --data-binary @shot-manifest.json
+
+# Export resolved shot-manifest.json with every shot.source_uri pointing to /assets/...
+curl -s http://127.0.0.1:8787/v1/media/batches/&lt;batch_id&gt;/manifest &gt; resolved-manifest.json</pre>
+      <h3>10-Tool MCP</h3>
+      <pre id="snippet-mcp">// Add to Claude Code, Cursor, or OpenAI Codex MCP config (zero Node/Python needed)
+{
+  "mcpServers": {
+    "muxgate": {
+      "command": "muxgate",
+      "args": ["mcp", "--mode", "dry-run", "--data-dir", ".muxgate-mcp"]
+    }
+  }
+}
+
+// 10 Guarded Tools:
+// estimate_media_cost · list_media_models · generate_media (requires max_cost_usd!)
+// get_media_job · get_budget_status · search_cached_assets
+// submit_media_batch (requires max_cost_usd!) · get_batch_status
+// list_provider_telemetry · list_vault_assets</pre>
+      <h3>TS / Python SDK</h3>
+      <pre id="snippet-sdk">// Zero-dep TypeScript SDK (sdk/ts/muxgate.ts — standard Fetch + Web Crypto)
+import { MuxGateClient, verifyWebhookSignature } from "./sdk/ts/muxgate.ts";
+
+const mg = new MuxGateClient({ baseUrl: "http://127.0.0.1:8787", projectId: "studio-tokyo" });
+const ref = await mg.uploadAssetBytes(pngBytes, { filename: "hero.png", contentType: "image/png" });
+const batch = await mg.submitManifestBatch({ manifest, model: "seedance-2.5", concurrency: 4, max_cost_usd: 8, wait: true });
+
+// Zero-dep Python 3.9+ SDK (sdk/python/muxgate.py — pure stdlib)
+# from sdk.python.muxgate import MuxGateClient, verify_webhook_signature
+# mg = MuxGateClient("http://127.0.0.1:8787", project_id="studio-tokyo")
+# stats = mg.get_provider_stats()</pre>
+    </div>
   </section>
 
   <section id="suite">
@@ -575,6 +747,28 @@
         <div class="suite-top"><span>Dramake</span><span class="mono" style="color:var(--ink-3)">↗</span></div>
         <p>AI short-drama director skill for coding agents: dual-timescale storyboards, character bibles &amp; 4-gate anti-slop QA.</p>
       </a>
+    </div>
+  </section>
+
+  <section id="faq">
+    <div class="sec-bar"><h2>Frequently asked questions</h2></div>
+    <div class="bento-4">
+      <article class="bento-cell">
+        <h3>Do identical retries return 409?</h3>
+        <p>An identical request with the same Idempotency-Key in the same project reuses the job. Changing the prompt under that key returns 409 Conflict. The sandbox sends six different prompts under one key.</p>
+      </article>
+      <article class="bento-cell">
+        <h3>What happens when I freeze the gateway?</h3>
+        <p>An administrator can pause all seven submission routes with POST /v1/admin/freeze. New generation requests return 503 service_frozen. The freeze survives a restart. Existing tasks remain queryable and completed assets stay downloadable.</p>
+      </article>
+      <article class="bento-cell">
+        <h3>What does the budget guard count?</h3>
+        <p>The gateway checks committed spend, outstanding reservations and the new estimate against the project limit. Over-budget requests return 402 by default or 429 when configured. Export the committed ledger as CSV or JSON. Provider invoices determine actual charges.</p>
+      </article>
+      <article class="bento-cell">
+        <h3>Have the video adapters been tested against paid services?</h3>
+        <p>The Luma, Runway and Sora-compatible adapters use offline contract fixtures and recorded responses. The default host refuses new Sora orders. A compatible service must be configured separately. Verify paid availability and prices with your provider.</p>
+      </article>
     </div>
   </section>
 
@@ -648,89 +842,16 @@ function recalc() {
     </div>`).join('');
 }
 
-const SNIPPETS = {
-  openai: `// 1-line baseURL swap for OpenAI SDK, Vercel AI SDK, or LangChain
-// -> SHA-256 cache (X-MuxGate-Cache: HIT/MISS), Auto-Mirror Vault, project budget guard & /metrics!
-import OpenAI from "openai";
 
-const openai = new OpenAI({
-  baseURL: "http://127.0.0.1:8787/v1",
-  apiKey: process.env.MUXGATE_PROJECT_KEY ?? "muxgate",
-  defaultHeaders: { "X-MuxGate-Project": "studio-tokyo" },
-});
-
-const res = await openai.images.generate({
-  model: "gpt-image-1", // or "dall-e-3", "fal-flux-pro", "wan-image-2.5", "mock-image"
-  prompt: "Minimalist brushed titanium espresso machine",
-  size: "1792x1024",
-  n: 2,
-  response_format: "url", // or "b64_json" (both share the exact same vaulted SHA-256 cache!)
-});
-
-// Python SDK / LangChain:
-// client = OpenAI(base_url="http://127.0.0.1:8787/v1", api_key="muxgate")
-// Vercel AI SDK:
-// const muxgate = createOpenAI({ baseURL: "http://127.0.0.1:8787/v1", apiKey: "muxgate" });`,
-  cli: `# Homebrew (macOS / Linux)
-brew install xixihhhh/tap/muxgate
-
-# Scoop (Windows)
-scoop bucket add xixihhhh https://github.com/xixihhhh/scoop-bucket && scoop install xixihhhh/muxgate
-
-# Or Go install (Go 1.24+) & launch zero-key dry-run 4-Tab Broadcast Console (http://127.0.0.1:8787)
-go install github.com/xixihhhh/muxgate/cmd/muxgate@v0.6.0
-muxgate serve --mode dry-run
-
-# Pre-flight cross-provider price estimate
-muxgate estimate --model seedance-2.5 --duration 5 --resolution 1080p --audio --compare
-
-# Upload content-addressed reference asset (asset_<sha256>) & inspect OpenAPI 3.1
-curl -s -X POST http://127.0.0.1:8787/v1/assets/upload -F "file=@hero.png"
-curl -s http://127.0.0.1:8787/openapi.yaml | head -n 12`,
-  batch: `# Ingest a shot-manifest.json v1.0 directly with 4 bounded workers & hard $8.00 cap
-curl -s -X POST "http://127.0.0.1:8787/v1/media/batches/from-manifest?model=seedance-2.5&concurrency=4&max_cost_usd=8&wait=true" \\
-  -H "Content-Type: application/json" \\
-  -H "X-MuxGate-Project: studio-tokyo" \\
-  --data-binary @shot-manifest.json
-
-# Export resolved shot-manifest.json with every shot.source_uri pointing to /assets/...
-curl -s http://127.0.0.1:8787/v1/media/batches/<batch_id>/manifest > resolved-manifest.json`,
-  mcp: `// Add to Claude Code, Cursor, or OpenAI Codex MCP config (zero Node/Python needed)
-{
-  "mcpServers": {
-    "muxgate": {
-      "command": "muxgate",
-      "args": ["mcp", "--mode", "dry-run", "--data-dir", ".muxgate-mcp"]
-    }
-  }
-}
-
-// 10 Guarded Tools:
-// estimate_media_cost · list_media_models · generate_media (requires max_cost_usd!)
-// get_media_job · get_budget_status · search_cached_assets
-// submit_media_batch (requires max_cost_usd!) · get_batch_status
-// list_provider_telemetry · list_vault_assets`,
-  sdk: `// Zero-dep TypeScript SDK (sdk/ts/muxgate.ts — standard Fetch + Web Crypto)
-import { MuxGateClient, verifyWebhookSignature } from "./sdk/ts/muxgate.ts";
-
-const mg = new MuxGateClient({ baseUrl: "http://127.0.0.1:8787", projectId: "studio-tokyo" });
-const ref = await mg.uploadAssetBytes(pngBytes, { filename: "hero.png", contentType: "image/png" });
-const batch = await mg.submitManifestBatch({ manifest, model: "seedance-2.5", concurrency: 4, max_cost_usd: 8, wait: true });
-
-// Zero-dep Python 3.9+ SDK (sdk/python/muxgate.py — pure stdlib)
-# from sdk.python.muxgate import MuxGateClient, verify_webhook_signature
-# mg = MuxGateClient("http://127.0.0.1:8787", project_id="studio-tokyo")
-# stats = mg.get_provider_stats()`
-};
 let activeKey = 'openai';
 function showTab(k, btn) {
   activeKey = k;
-  document.getElementById('code-view').textContent = SNIPPETS[k];
+  document.querySelectorAll('#code-view pre').forEach(pre => { pre.hidden = pre.id !== 'snippet-' + k; });
   document.querySelectorAll('.ctab').forEach(b => b.classList.remove('active'));
   if (btn) btn.classList.add('active');
 }
 function copySnippet() {
-  navigator.clipboard?.writeText(SNIPPETS[activeKey]);
+  navigator.clipboard?.writeText(document.getElementById('snippet-' + activeKey).textContent);
   const btn = document.getElementById('copy-btn');
   btn.textContent = 'Copied';
   setTimeout(() => { btn.textContent = 'Copy'; }, 1400);
@@ -741,7 +862,8 @@ function copyInstall(btn) {
   setTimeout(() => { btn.textContent = 'Copy'; }, 1400);
 }
 recalc();
-showTab('openai');
+showTab('openai', document.querySelector('.ctab'));
+document.documentElement.classList.add('interactive');
 </script>
 </body>
 </html>

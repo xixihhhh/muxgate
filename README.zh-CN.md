@@ -1,4 +1,9 @@
 <p align="center">
+  <a href="https://xixihhhh.github.io/muxgate/budget-sandbox.html?lang=zh"><strong>15 秒预算与熔断沙盘 · 零安装试发 6 条请求</strong></a><br>
+  同键改提示词会冲突，原样重试会复用任务。浏览器离线模拟，实际计费以供应商账单为准。
+</p>
+
+<p align="center">
   <a href="https://xixihhhh.github.io/muxgate/">
     <img src="./docs/assets/social-preview.png" alt="MuxGate — 开源异步多模态媒体网关" width="100%" />
   </a>

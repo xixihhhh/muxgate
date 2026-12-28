@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI video budget &amp; freeze sandbox · MuxGate</title>
+<meta name="description" content="Send six offline video requests with one idempotency key, enforce a project cap, freeze submissions and download simulated MuxGate cost ledgers as CSV or JSON.">
+<link rel="canonical" href="https://xixihhhh.github.io/muxgate/budget-sandbox.html">
+<link rel="icon" href="data:,">
+<style>
+:root {
+  --ink: #152b39; --dim: #506471; --rule: #d5dfe3; --sheet: #f2f6f7;
+  --yes: #006854; --no: #a23320; --accent: #ff8849;
+  background: var(--sheet); color: var(--ink);
+  font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+}
+* { box-sizing: border-box; }
+body, h1, h2, h3, p, ol, ul { margin: 0; }
+ul, ol { padding: 0; list-style: none; }
+nav, main, footer { max-width: 1130px; width: 92%; margin: auto; }
+nav, .row, .actions, .brand, .route, .request { display: flex; align-items: center; gap: 10px; }
+nav, .row, .route { justify-content: space-between; }
+nav, .row, .actions { flex-wrap: wrap; }
+nav { padding-block: 12px; border-bottom: 1px solid var(--rule); }
+.brand { color: inherit; font-size: 1.25rem; letter-spacing: -.045em; font-weight: 760; text-decoration: none; gap: 6px; }
+nav small { margin-right: auto; color: var(--dim); }
+a { color: var(--yes); }
+button, .download { line-height: 1.3; font-family: inherit; font-weight: 625; font-size: .9rem; color: var(--ink); cursor: pointer; background: white; border: 1px solid #b4c5cc; border-radius: 6px; padding: 10px 14px; min-height: 42px; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 9px; }
+button:hover, .download:hover { border-color: var(--ink); }
+button:disabled { color: #596874; background: transparent; border-color: var(--rule); cursor: default; }
+:focus-visible { outline: 3px solid #167bca; outline-offset: 3px; }
+header { padding: clamp(24px, 3vw, 38px) 0 22px; }
+h1 { font-size: clamp(2rem, 4vw, 3.1rem); line-height: 1.1; letter-spacing: -.045em; text-wrap: balance; }
+h2 { font-size: 1.24rem; line-height: 1.25; letter-spacing: -.02em; }
+h3 { font-size: 1.04rem; }
+p { color: var(--dim); font-size: .92rem; }
+header p { margin-top: 10px; font-size: .97rem; }
+code, output, .status, .num { font: .83rem/1.45 ui-monospace, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.quick { display: none; }
+.grid { background: white; border: 1px solid var(--rule); border-radius: 12px; display: grid; grid-template-columns: minmax(0, 1.16fr) minmax(0, 1fr); }
+.grid > * { min-width: 0; padding: clamp(18px, 2.4vw, 28px); }
+#burst { background: #152b39; color: white; border-radius: 11px 0 0 0; }
+#burst p { color: #c5d9e3; }
+#burst .hint { margin: 12px 0 16px; }
+#frozen-notice:not([hidden]) { display: block; margin-bottom: 14px; font-size: .94rem; color: #ffc899; }
+#burst .key { display: block; color: #c5d9e3; margin-top: 4px; }
+#burst .actions { margin-bottom: 15px; }
+#fire { color: #21180e; background: var(--accent); border-color: var(--accent); }
+#fire:hover { background: #ffa673; }
+#retry { background: transparent; color: white; border-color: #90a8b7; }
+#retry:disabled { color: #b2c0c9; border-color: #486271; }
+#retry:enabled:hover { border-color: white; }
+.request { border-top: 1px solid #334e5d; min-height: 37px; font-size: .9rem; gap: 13px; }
+.request .status { margin-left: auto; text-align: right; }
+.num { color: #aac1ce; }
+#burst .status { color: #b6c8d3; }
+#burst .status[data-code="202"] { color: #82edd2; }
+#burst .status[data-code="409"] { color: #ffc899; }
+#burst .status[data-code="402"], #burst .status[data-code="503"] { color: #ffae99; }
+#burst #result { margin-top: 14px; color: white; font-weight: 620; }
+#burst #replay { overflow-wrap: anywhere; margin-top: 4px; }
+#budget .amount { margin: 13px 0 0; align-items: baseline; }
+#spent { font-size: 2.2rem; line-height: 1.2; font-weight: 680; letter-spacing: -.045em; }
+#remaining { color: var(--dim); font-size: .95rem; }
+#meter { height: 18px; background: #dfebed; margin: 10px 0 16px; position: relative; }
+#meter::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(to right, transparent 0 calc(5% - 2px), white calc(5% - 2px) 5%); }
+#meter span { display: block; height: 100%; background: var(--yes); }
+#meter.over span { background: var(--no); }
+#budget label { font-size: .92rem; font-weight: 650; }
+input[type=range] { accent-color: var(--ink); width: 100%; margin: 0; height: 38px; cursor: pointer; }
+#limit-value { font-size: 1.05rem; font-weight: 700; }
+#budget-result { min-height: 2.8em; margin-top: 10px; overflow-wrap: anywhere; }
+#budget .denied, .denied { color: var(--no); }
+#single { background: var(--ink); color: white; }
+#single:hover { background: #305268; }
+#exports { margin-top: 15px; border-top: 1px solid var(--rule); padding-top: 13px; }
+#exports p { margin-top: 2px; }
+#exports .actions { margin-top: 8px; }
+#gate, #archive { border-top: 1px solid var(--rule); }
+#gate { border-right: 1px solid var(--rule); scroll-margin-top: 10px; }
+#freeze { color: var(--no); border-color: #db988b; }
+#freeze::before { content: ""; width: 4px; height: 14px; border-inline: 4px solid currentColor; }
+#freeze[aria-pressed=true] { background: var(--yes); color: white; border-color: var(--yes); }
+#freeze[aria-pressed=true]::before { width: 0; height: 0; border: 7px solid transparent; border-right: 0; border-left: 11px solid white; }
+#gate-state, #read-state { margin: 12px 0; }
+#gate-state code { display: block; }
+#gate-state strong, #read-state strong { font-size: .94rem; }
+.route { padding: 6px 0; border-top: 1px solid var(--rule); }
+.route code { min-width: 0; }
+.route .status { text-align: right; color: var(--yes); flex-shrink: 0; }
+.route .status[data-code="503"] { color: var(--no); }
+#archive p { margin: 10px 0 16px; }
+#archive .tip { border-top: 1px solid var(--rule); padding-top: 16px; margin: 18px 0 0; }
+#read-state code { display: block; margin-top: 8px; color: var(--yes); }
+footer { padding: 20px 0 42px; }
+footer p { max-width: 850px; font-size: .84rem; }
+#reset { background: transparent; }
+@media (max-width: 860px) {
+  .grid { grid-template-columns: 100%; }
+  #burst { border-radius: 11px 11px 0 0; }
+  #gate { border-right: none; }
+  .quick { display: flex; gap: 18px; margin-top: 12px; font-weight: 600; font-size: .9rem; }
+  header { padding: 22px 0 16px; }
+  #budget, #archive { scroll-margin-top: 10px; }
+}
+@media (max-width: 510px) {
+  nav { padding-block: 8px; gap: 8px; }
+  nav small { font-size: .75rem; }
+  .brand { font-size: 1.08rem; }
+  .grid > * { padding: 16px; }
+  .row, .actions { gap: 8px; }
+  h1 { font-size: 1.9rem; }
+  h2 { font-size: 1.06rem; }
+  button, .download { padding: 9px 11px; font-size: .86rem; }
+  header p { font-size: .9rem; }
+  .request { min-height: 34px; font-size: .84rem; gap: 6px; }
+  code, .num, .status { font-size: .77rem; }
+  .route { align-items: start; flex-direction: column; gap: 2px; padding: 7px 0; }
+  .route .status { text-align: left; }
+  #burst .hint { margin: 8px 0 12px; }
+  #burst h2 { width: 100%; }
+  #budget-result { min-height: 0; }
+}
+@media (max-width: 375px) {
+  nav small { display: none; }
+  .request { flex-wrap: wrap; padding: 6px 0; }
+}
+@media (scripting: none) { .grid, .quick, #lang { display: none; } }
+</style>
+</head>
+<body>
+<nav>
+  <a class="brand" href="./">
+    <svg width="27" height="27" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M2.5 5.5H8.5L13 12H18.5M2.5 12H18.5M2.5 18.5H8.5L13 12" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="19.5" cy="12" r="2.5" fill="#F97316"/>
+    </svg>muxgate
+  </a>
+  <small data-zh="15 秒预算沙盘">15s budget sandbox</small>
+  <button id="lang" lang="zh-CN">简体中文</button>
+</nav>
+<main>
+  <header>
+    <h1 data-zh="并发提交六次，会创建几条任务？">Six requests. How many jobs?</h1>
+    <p data-zh="浏览器离线协议沙盘，真实计费以各供应商账单为准。无需安装，不会向供应商下单。">Offline browser simulation. No install or provider calls. Actual charges depend on your provider’s invoice.</p>
+    <div class="quick"><a href="#budget" data-zh="项目限额">Project cap</a><a href="#gate" data-zh="紧急熔断">Freeze intake</a><a href="#exports" data-zh="成本账本">Ledger</a></div>
+  </header>
+  <noscript>Enable JavaScript for the offline sandbox. 请开启 JavaScript 体验离线沙盘。</noscript>
+  <div class="grid">
+    <section id="burst">
+      <div class="row"><h2 data-zh="六次并发提交">Concurrent submissions</h2><code>POST /v1/media/jobs</code></div>
+      <p class="hint" data-zh="同一项目、同一个幂等键，智能体每次重试都改了提示词。原样重试则会复用最先创建的任务。">One project and one key. The agent changes the prompt on each retry. An identical request reuses the original job.</p>
+      <a id="frozen-notice" hidden href="#gate" data-zh="已熔断，新请求将被拦截。前往解除熔断">Intake is frozen. Go to unfreeze</a>
+      <div class="actions">
+        <button id="fire">
+          <svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true"><path d="M4 2v16l14-8Z" fill="currentColor"/></svg>
+          <span data-zh="并发提交 6 个任务">Send 6 requests</span>
+        </button>
+        <button id="retry" disabled data-zh="原样重试第 1 条">Retry #1 unchanged</button>
+      </div>
+      <code class="key" id="key">Idempotency-Key: take-01</code>
+      <ol id="requests"></ol>
+      <div aria-live="polite" aria-atomic="true">
+        <p id="result"></p>
+        <p id="replay"></p>
+      </div>
+    </section>
+    <section id="budget">
+      <div class="row"><h2 data-zh="项目日限额">Project budget</h2><code>studio · USD / UTC</code></div>
+      <div class="row amount"><output id="spent">$0.00</output><span id="remaining"></span></div>
+      <div id="meter" aria-hidden="true"><span></span></div>
+      <div class="row">
+        <label for="limit" data-zh="每日上限">Daily limit</label>
+        <output for="limit" id="limit-value">$2.00</output>
+      </div>
+      <input id="limit" type="range" min="0.10" max="10" step="0.10" value="2">
+      <div class="actions">
+        <button id="low" data-zh="设为 $0.10">Set $0.10 limit</button>
+        <button id="single" data-zh="新提交一条 · $0.40">Submit one · $0.40</button>
+      </div>
+      <p id="budget-result" role="status"></p>
+      <div id="exports">
+        <div class="row"><h3 data-zh="模拟成本账本">Simulated cost ledger</h3><code id="total"></code></div>
+        <p data-zh="每条任务 5 秒，720p，无音频。只记录已确认的模拟费用。">5s of 720p video, no audio. Only committed simulated costs appear here.</p>
+        <div class="actions">
+          <button id="csv" data-zh="下载 CSV">Download CSV</button>
+          <button id="json" data-zh="下载 JSON">Download JSON</button>
+          <span role="status" id="saved"></span>
+        </div>
+      </div>
+    </section>
+    <section id="gate">
+      <div class="row">
+        <h2 data-zh="紧急熔断">Emergency freeze</h2>
+        <div class="actions">
+          <button id="freeze" aria-pressed="false">Freeze intake</button>
+          <button id="restart" data-zh="模拟重启">Restart gateway</button>
+        </div>
+      </div>
+      <div id="gate-state" role="status">
+        <code id="admin"></code>
+        <strong id="gate-summary"></strong>
+      </div>
+      <ul id="routes"></ul>
+    </section>
+    <section id="archive">
+      <h2 data-zh="查询和下载已有任务">Existing jobs</h2>
+      <p data-zh="熔断只拦截新的生成请求。用已完成的示例任务试试，下载的是 MuxGate 自带的无声测试短片。">A freeze blocks new submissions. Try an existing completed job. The download is MuxGate’s silent sample clip.</p>
+      <div class="actions">
+        <button id="query" data-zh="查询已有任务">Query job</button>
+        <a class="download" download="muxgate-sample.mp4" id="content" data-zh="下载已有视频" href="data:video/mp4;base64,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">Download video</a>
+      </div>
+      <div id="read-state" role="status">
+        <code id="query-response"></code>
+        <code id="content-response"></code>
+      </div>
+      <p class="tip" data-zh="沙盘按 Seedance 2.5 每秒 $0.08 的示例费率模拟上游接单，跳过缓存。成本账本采用正式接口的字段，幂等拦截不会算作缓存节省。">The sandbox models upstream acceptance at the sample Seedance 2.5 rate of $0.08/s with cache bypassed. Ledger fields follow the API. Idempotency conflicts earn no cache savings.</p>
+      <p data-zh="模拟日限额、账本与熔断状态保存在当前浏览器。重置仅清空这个沙盘。">This browser stores the simulated daily limit, ledger and freeze state. Reset clears only this sandbox.</p>
+      <p id="storage-warning" hidden data-zh="浏览器存储不可用。当前页面内可模拟重启，刷新后会重置。">Storage is unavailable. Restart works in this tab, but refreshing resets the sandbox.</p>
+      <button id="reset" data-zh="重置沙盘">Reset sandbox</button>
+    </section>
+  </div>
+</main>
+<footer class="row">
+  <p data-zh="MuxGate v0.6.0 使用离线契约测试验证上游请求和响应。实付服务的可用性、价格和结果需单独核实。">MuxGate v0.6.0 checks adapter requests and responses with offline contract fixtures. Paid service availability, pricing and results require separate verification.</p>
+  <a href="openapi.yaml">OpenAPI 3.1</a>
+</footer>
+<script id="protocol">
+// v0.6.0, one simulated project, 5 seconds of 720p seedance-2.5, no audio, cache bypass.
+// Integer cents keep the equality case at the daily limit exact.
+const price = 40;
+const endpoints = [
+  '/v1/media/jobs', '/v1/media/batches', '/v1/media/batches/from-manifest',
+  '/v1/videos', '/v1/videos/generations', '/v1/images/generations', '/v1/audio/speech'
+];
+const prompts = ['Pier at dawn', 'Pier in fog', 'Pier at noon', 'Pier in rain', 'Pier at dusk', 'Pier at night'];
+const fresh = () => ({frozen: false, limit: 200, jobs: []});
+const utcDay = () => new Date().toISOString().slice(0, 10);
+function spent(state) {
+  const day = utcDay();
+  return state.jobs.filter(job => job.timestamp.startsWith(day)).length * price;
+}
+const generation = state => state.frozen ? 503 : null;
+
+function submit(state, key, prompt) {
+  const blocked = generation(state);
+  if (blocked) return {status: blocked, code: 'service_frozen'};
+  const found = state.jobs.find(job => job.key === key);
+  if (found) {
+    if (found.prompt !== prompt) return {status: 409, code: 'idempotency_conflict'};
+    return {status: 200, job: found}; // The simulated job has already completed.
+  }
+  if (spent(state) + price > state.limit) return {status: 402, code: 'budget_exceeded'};
+  const job = {
+    key, prompt, id: 'mgj_' + (state.jobs.length + 1).toString(16).padStart(16, '0'),
+    timestamp: new Date().toISOString().replace(/0+Z$/, 'Z').replace('.Z', 'Z')
+  };
+  // Advance from the asynchronous HTTP response to provider acceptance and settlement.
+  state.jobs.push(job);
+  return {status: 202, job};
+}
+
+// Match internal/server/operations.go and store.SpendEntry. Only generated identifiers,
+// UTC instants and fixed catalog values enter the export, never arbitrary browser text.
+function exportLedger(state, format) {
+  const data = state.jobs.map(job => ({
+    timestamp: job.timestamp, project_id: 'studio', job_id: job.id, provider: 'seedance',
+    model: 'seedance-2.5', cost_usd: price / 100, saved_usd: 0,
+    cache_hit: false, vcr_replay: false, dry_run: false
+  }));
+  if (format === 'json') {
+    return JSON.stringify({currency: 'USD', data, object: 'list', timezone: 'UTC', total: data.length}) + '\n';
+  }
+  const fields = ['timestamp', 'project_id', 'job_id', 'provider', 'model', 'cost_usd',
+    'saved_usd', 'cache_hit', 'vcr_replay', 'dry_run'];
+  const rows = data.map(row => fields.map(field => field.endsWith('_usd')
+    ? row[field].toFixed(4) : row[field]).join(','));
+  return [fields.join(','), ...rows].join('\r\n') + '\r\n';
+}
+</script>
+<script>
+const el = id => document.getElementById(id);
+const labels = [...document.querySelectorAll('[data-zh]')].map(node => [node, node.textContent]);
+const params = new URLSearchParams(location.search);
+let zh = /^zh/i.test(params.get('lang') || navigator.language);
+const t = (en, cn) => zh ? cn : en;
+const money = cents => '$' + (cents / 100).toFixed(2);
+const storageKey = 'muxgate.budget-sandbox.v1';
+let backup;
+function save() {
+  backup = JSON.stringify(state);
+  try { localStorage.setItem(storageKey, backup); }
+  catch { el('storage-warning').hidden = false; }
+}
+function restore() {
+  let raw = backup;
+  try { if (el('storage-warning').hidden) raw = localStorage.getItem(storageKey) || raw; }
+  catch { el('storage-warning').hidden = false; }
+  if (!raw) return fresh();
+  try {
+    const data = JSON.parse(raw);
+    if (typeof data.frozen === 'boolean' && Number.isInteger(data.limit) &&
+        data.limit >= 10 && data.limit <= 1000 && data.limit % 10 === 0 &&
+        Array.isArray(data.jobs) && data.jobs.every(job =>
+          typeof job.id === 'string' && typeof job.key === 'string' && typeof job.timestamp === 'string' &&
+          /^mgj_[0-9a-f]{16}$/.test(job.id) && /^(take|clip)-\d+$/.test(job.key) &&
+          prompts.includes(job.prompt) && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,3})?Z$/.test(job.timestamp))) {
+      return data;
+    }
+  } catch { /* Ignore invalid local sandbox data. */ }
+  return fresh();
+}
+let state = restore();
+let lastBatch, replay, budgetResponse, gateAction, queried, downloaded;
+const nextKey = prefix => prefix + '-' + String(state.jobs.length + 1).padStart(2, '0');
+
+function drawRequests() {
+  const responses = lastBatch?.responses;
+  el('key').textContent = 'Idempotency-Key: ' + (lastBatch?.key || nextKey('take'));
+  const cn = ['清晨的码头', '雾中的码头', '正午的码头', '雨中的码头', '黄昏的码头', '夜晚的码头'];
+  el('requests').replaceChildren(...prompts.map((prompt, i) => {
+    const li = document.createElement('li');
+    li.className = 'request';
+    const num = document.createElement('span');
+    num.className = 'num';
+    num.textContent = '0' + (i + 1);
+    const label = document.createElement('span');
+    label.textContent = t(prompt, cn[i]);
+    const status = document.createElement('span');
+    status.className = 'status';
+    const code = responses?.[i].status;
+    status.dataset.code = code || '';
+    status.textContent = ({202: '202 Accepted', 409: '409 Conflict', 402: '402 budget_exceeded',
+      503: '503 service_frozen'})[code] || t('Ready', '就绪');
+    li.append(num, label, status);
+    return li;
+  }));
+  el('retry').disabled = !responses?.[0].job;
+  el('result').textContent = responses ? ({
+    202: t('1 created · 5 blocked · idempotency_conflict', '创建 1 条，拦截 5 条 · idempotency_conflict'),
+    402: t('All 6 exceed the daily limit. Raise it to retry.', '6 条都超出日限额。调高限额后可重试。'),
+    503: t('All 6 blocked. Unfreeze intake to try again.', '已熔断，6 条都被拦截。解除熔断后可重试。')
+  })[responses[0].status] : t('Each run uses a new key.', '每轮测试使用一个新键。');
+  const accepted = responses?.[0].job;
+  el('replay').textContent = replay ? (replay.status === 200
+    ? '200 OK · ' + replay.job.id + t(' reused · +$0.00', ' 已复用 · +$0.00')
+    : replay.status + ' ' + replay.code)
+    : accepted ? accepted.id + t(' completed · +$0.40', ' 已完成 · +$0.40') : '';
+}
+
+function drawBudget() {
+  const cost = spent(state);
+  const left = Math.max(0, state.limit - cost);
+  el('limit').value = state.limit / 100;
+  el('limit-value').textContent = money(state.limit);
+  el('spent').textContent = money(cost);
+  el('remaining').textContent = t(money(left) + ' left today', '今日剩余 ' + money(left));
+  el('meter').firstElementChild.style.width = Math.min(100, 100 * cost / state.limit) + '%';
+  el('meter').classList.toggle('over', cost > state.limit);
+  const denied = state.frozen || left < price;
+  const forecast = state.frozen ? t('Intake is frozen. New jobs will return 503.', '已熔断，提交新任务将返回 503。')
+    : left < price ? t('The next job exceeds the limit. Submit to test the block.', '下一个任务将超出限额，提交试试能否拦住。')
+    : t('Lower the limit below the next job’s cost to test rejection.', '把上限调低，让剩余额度不足以支付下一条任务。');
+  const result = el('budget-result');
+  result.textContent = budgetResponse ? ({
+    202: t('202 Accepted · One job committed for $0.40.', '202 Accepted · 已记入一条 $0.40 的费用。'),
+    402: '402 budget_exceeded · ' + t('Daily limit reached. No new charge.', '将超出日限额，未新增费用。'),
+    503: '503 service_frozen · ' + t('No new charge.', '未新增费用。')
+  })[budgetResponse.status] : forecast;
+  result.classList.toggle('denied', budgetResponse ? budgetResponse.status >= 400 : denied);
+  el('total').textContent = state.jobs.length + t(state.jobs.length === 1 ? ' entry' : ' entries', ' 条');
+}
+function drawGate() {
+  el('frozen-notice').hidden = !state.frozen;
+  el('freeze').textContent = state.frozen ? t('Unfreeze', '解除熔断') : t('Freeze intake', '立即熔断');
+  el('freeze').setAttribute('aria-pressed', String(state.frozen));
+  el('routes').replaceChildren(...endpoints.map(path => {
+    const li = document.createElement('li');
+    li.className = 'route';
+    const name = document.createElement('code');
+    name.textContent = 'POST ' + path;
+    const status = document.createElement('span');
+    status.className = 'status';
+    const blocked = generation(state);
+    status.dataset.code = blocked || '';
+    status.textContent = blocked ? blocked + ' service_frozen' : t('Open', '可提交');
+    li.append(name, status);
+    return li;
+  }));
+  el('admin').textContent = gateAction === 'restart'
+    ? 'GET /v1/capabilities · 200 OK · frozen: ' + state.frozen
+    : gateAction ? 'POST /v1/admin/' + gateAction + ' · 200 OK' : 'POST /v1/admin/' + (state.frozen ? 'unfreeze' : 'freeze');
+  const prefix = gateAction === 'restart' ? t('Restarted. ', '已重启。') : '';
+  el('gate-summary').textContent = prefix + (state.frozen ? t('All 7 submission routes are frozen.', '7 类提交端点均已熔断。')
+    : t('All 7 submission routes are open.', '7 类提交端点均已开放。'));
+  el('gate-summary').classList.toggle('denied', state.frozen);
+  el('query-response').textContent = queried ? 'GET /v1/media/jobs/mgj_0000000000000000 · 200 OK · succeeded' : '';
+  el('content-response').textContent = downloaded ? 'GET /v1/videos/mgj_0000000000000000/content · 200 OK · video/mp4' : '';
+}
+function render() {
+  drawRequests();
+  drawBudget();
+  drawGate();
+  el('saved').textContent = '';
+}
+
+function language() {
+  document.documentElement.lang = t('en', 'zh-CN');
+  document.title = t('AI video budget & freeze sandbox · MuxGate', 'AI 视频预算与熔断沙盘 · MuxGate');
+  el('lang').lang = t('zh-CN', 'en');
+  el('lang').textContent = t('简体中文', 'English');
+  for (const [node, en] of labels) node.textContent = t(en, node.dataset.zh);
+  render();
+}
+el('lang').onclick = () => {
+  zh = !zh;
+  language();
+  if (location.protocol !== 'file:') {
+    params.set('lang', t('en', 'zh'));
+    history.replaceState(null, '', '?' + params.toString() + location.hash);
+  }
+};
+
+el('fire').onclick = () => {
+  // One possible arrival order at the per-project, per-key lock.
+  const key = nextKey('take');
+  lastBatch = {key, responses: prompts.map(prompt => submit(state, key, prompt))};
+  replay = budgetResponse = null;
+  save();
+  render();
+};
+el('retry').onclick = () => {
+  replay = submit(state, lastBatch.key, prompts[0]);
+  drawRequests();
+};
+el('limit').oninput = () => {
+  state.limit = Math.round(Number(el('limit').value) * 100);
+  budgetResponse = null;
+  save();
+  drawBudget();
+};
+el('low').onclick = () => { el('limit').value = '0.10'; el('limit').oninput(); };
+el('single').onclick = () => {
+  budgetResponse = submit(state, nextKey('clip'), prompts[0]);
+  save();
+  render();
+};
+el('freeze').onclick = () => {
+  state.frozen = !state.frozen;
+  gateAction = state.frozen ? 'freeze' : 'unfreeze';
+  queried = downloaded = false;
+  budgetResponse = null;
+  save();
+  render();
+};
+el('restart').onclick = () => {
+  state = restore();
+  gateAction = 'restart';
+  queried = downloaded = false;
+  budgetResponse = null;
+  render();
+};
+el('query').onclick = () => { queried = true; drawGate(); };
+el('content').onclick = () => { downloaded = true; drawGate(); };
+el('reset').onclick = () => {
+  state = fresh();
+  lastBatch = replay = budgetResponse = gateAction = null;
+  queried = downloaded = false;
+  save();
+  render();
+};
+for (const format of ['csv', 'json']) {
+  el(format).onclick = () => {
+    const type = format === 'csv' ? 'text/csv' : 'application/json';
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([exportLedger(state, format)], {type: type + ';charset=utf-8'}));
+    link.download = 'muxgate-ledger.' + format;
+    link.click();
+    el('saved').textContent = format.toUpperCase() + t(' ready', ' 已生成');
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  };
+}
+language();
+</script>
+</body>
+</html>
