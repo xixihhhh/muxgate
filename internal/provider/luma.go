@@ -46,7 +46,11 @@ func (a *LumaAdapter) Submit(ctx context.Context, req *ProviderRequest) (*Submit
 	if seconds == 0 {
 		seconds = 5
 	}
-	if seconds != 5 && seconds != 9 {
+	if req.Model.UpstreamModel == "ray-3" {
+		if seconds < 5 || seconds > 10 {
+			return nil, invalidVideo("luma ray-3 accepts 5 to 10 seconds")
+		}
+	} else if seconds != 5 && seconds != 9 {
 		return nil, invalidVideo("luma accepts 5 or 9 seconds")
 	}
 	res := strings.ToLower(r.Resolution)

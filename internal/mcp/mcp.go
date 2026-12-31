@@ -157,13 +157,13 @@ func (s *Server) toolDefinitions() []toolDefinition {
 	return []toolDefinition{
 		{
 			Name:        "estimate_media_cost",
-			Description: "Pre-flight USD cost estimation for AI video, image, or audio generation with optional cross-provider price comparison.",
+			Description: "Pre-flight USD cost estimation for AI video, image, or audio generation with optional cross-provider price comparison and lifecycle/deprecation warnings.",
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"model":        map[string]any{"type": "string", "description": "Model ID or alias (e.g. seedance-2.5, kling-3.0, wan-3.0, veo-3.1, gpt-image-1, openai-tts-1)"},
+					"model":        map[string]any{"type": "string", "description": "Model ID or alias (e.g. seedance-2.6, muse-video-2, magi-2.5, magi-2, wan-3.0, kling-4.5, minimax-h3, gpt-image-2, seedream-5.5, openai-tts-1)"},
 					"duration_sec": map[string]any{"type": "number", "description": "Video duration in seconds"},
-					"resolution":   map[string]any{"type": "string", "description": "Target resolution (e.g. 720p, 1080p, 1024x1024)"},
+					"resolution":   map[string]any{"type": "string", "description": "Target resolution (e.g. 720p, 1080p, 4k, 1024x1024)"},
 					"audio":        map[string]any{"type": "boolean", "description": "Whether synchronized audio generation is enabled"},
 					"prompt":       map[string]any{"type": "string", "description": "Optional text prompt (used for TTS character pricing)"},
 					"compare":      map[string]any{"type": "boolean", "description": "Include sorted cross-provider price comparison"},
@@ -173,11 +173,12 @@ func (s *Server) toolDefinitions() []toolDefinition {
 		},
 		{
 			Name:        "list_media_models",
-			Description: "List available AI video, image, and audio models in MuxGate with unit pricing, audio support, and local/configured status.",
+			Description: "List available AI video, image, and audio models in MuxGate with unit pricing, upstream model ID, lifecycle status (active/legacy/deprecated), replacement guidance, audio support, and local/configured status.",
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
 					"modality": map[string]any{"type": "string", "enum": []string{"video", "image", "audio"}, "description": "Optional modality filter"},
+					"status":   map[string]any{"type": "string", "enum": []string{"active", "legacy", "deprecated"}, "description": "Optional lifecycle status filter"},
 				},
 			},
 		},
@@ -187,7 +188,7 @@ func (s *Server) toolDefinitions() []toolDefinition {
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"model":               map[string]any{"type": "string", "description": "Target model ID (e.g. seedance-2.5, kling-3.0, gpt-image-1, openai-tts-1)"},
+					"model":               map[string]any{"type": "string", "description": "Target model ID (e.g. seedance-2.6, muse-video-2, magi-2.5, wan-3.0, kling-4.5, gpt-image-2, openai-tts-1)"},
 					"prompt":              map[string]any{"type": "string", "description": "Generation prompt or speech script"},
 					"max_cost_usd":        map[string]any{"type": "number", "description": "REQUIRED hard USD cap for this single call; job is rejected before calling any vendor if estimated cost exceeds this cap"},
 					"project_id":          map[string]any{"type": "string", "description": "Optional multi-tenant project ID for isolated budget quotas"},
@@ -318,24 +319,43 @@ func (s *Server) callTool(ctx context.Context, name string, rawArgs json.RawMess
 	case "list_media_models":
 		var args struct {
 			Modality media.Modality `json:"modality"`
+			Status   string         `json:"status"`
 		}
 		_ = json.Unmarshal(rawArgs, &args)
+		statusFilter := strings.ToLower(strings.TrimSpace(args.Status))
 		specs := s.engine.Catalog().List(args.Modality)
 		out := make([]map[string]any, 0, len(specs))
 		for _, sp := range specs {
-			out = append(out, map[string]any{
+			if statusFilter != "" && strings.ToLower(sp.Status) != statusFilter {
+				continue
+			}
+			item := map[string]any{
 				"id":             sp.ID,
 				"provider":       sp.Provider,
+				"upstream_model": sp.UpstreamModel,
 				"display_name":   sp.DisplayName,
 				"modality":       sp.Modality,
 				"unit":           sp.Unit,
 				"unit_price_usd": sp.UnitPriceUSD,
 				"supports_audio": sp.SupportsAudio,
 				"local":          sp.Local,
-				"configured":     s.engine.Registry().IsConfigured(sp.Provider),
-			})
+				"configured":     s.engine.ModelConfigured(sp.Provider, sp.Modality),
+				"status":         sp.Status,
+				"as_of":          sp.AsOf,
+			}
+			if sp.Replacement != "" {
+				item["replacement"] = sp.Replacement
+			}
+			if sp.DeprecationNote != "" {
+				item["deprecation_note"] = sp.DeprecationNote
+			}
+			out = append(out, item)
 		}
-		return map[string]any{"mode": s.engine.Config().Mode, "models": out}, false
+		return map[string]any{
+			"mode":            s.engine.Config().Mode,
+			"catalog_version": s.engine.Catalog().Version,
+			"models":          out,
+		}, false
 
 	case "generate_media":
 		var args struct {

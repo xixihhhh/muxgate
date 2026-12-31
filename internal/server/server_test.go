@@ -117,4 +117,47 @@ func TestHTTPEndpointsEndToEnd(t *testing.T) {
 	if !strings.Contains(buf.String(), "muxgate_saved_usd_total 0.8700") {
 		t.Fatalf("expected saved_usd metric in /metrics, got:\n%s", buf.String())
 	}
+
+	// 8. Model lifecycle metadata via HTTP /v1/models and /v1/media/estimate
+	depResp, err := http.Get(ts.URL + "/v1/models?modality=video&status=deprecated")
+	if err != nil || depResp.StatusCode != 200 {
+		t.Fatalf("GET /v1/models deprecated failed: %v %d", err, depResp.StatusCode)
+	}
+	var modelList struct {
+		CatalogVersion string `json:"catalog_version"`
+		Data           []struct {
+			ID              string `json:"id"`
+			UpstreamModel   string `json:"upstream_model"`
+			Status          string `json:"status"`
+			Replacement     string `json:"replacement"`
+			DeprecationNote string `json:"deprecation_note"`
+		} `json:"data"`
+	}
+	_ = json.NewDecoder(depResp.Body).Decode(&modelList)
+	depResp.Body.Close()
+	if modelList.CatalogVersion != "2026-12-31" || len(modelList.Data) != 2 || modelList.Data[0].Status != "deprecated" || modelList.Data[0].Replacement != "seedance-2.6" {
+		t.Fatalf("unexpected deprecated models response: %+v", modelList)
+	}
+
+	soraResp, err := http.Post(ts.URL+"/v1/media/estimate", "application/json", strings.NewReader(`{"model":"sora-2","duration_sec":4,"compare":true}`))
+	if err != nil || soraResp.StatusCode != 200 {
+		t.Fatalf("estimate sora-2 failed: %v %d", err, soraResp.StatusCode)
+	}
+	var soraEst media.EstimateResponse
+	_ = json.NewDecoder(soraResp.Body).Decode(&soraEst)
+	soraResp.Body.Close()
+	if soraEst.Status != "deprecated" || soraEst.Replacement != "seedance-2.6" || !strings.Contains(soraEst.Warning, "2026-09-24") || soraEst.Primary.EstimatedUSD != 0.4 {
+		t.Fatalf("unexpected sora-2 estimate metadata: %+v", soraEst)
+	}
+
+	museResp, err := http.Post(ts.URL+"/v1/media/estimate", "application/json", strings.NewReader(`{"model":"muse-video-2","duration_sec":5,"resolution":"720p","audio":true,"compare":true}`))
+	if err != nil || museResp.StatusCode != 200 {
+		t.Fatalf("estimate muse-video-2 failed: %v %d", err, museResp.StatusCode)
+	}
+	var museEst media.EstimateResponse
+	_ = json.NewDecoder(museResp.Body).Decode(&museEst)
+	museResp.Body.Close()
+	if museEst.Primary.EstimatedUSD != 0.4 || museEst.Status != "active" || museEst.Warning != "" {
+		t.Fatalf("unexpected muse-video-2 estimate: %+v", museEst)
+	}
 }

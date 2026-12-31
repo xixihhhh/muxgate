@@ -3,6 +3,7 @@ package catalog
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/xixihhhh/muxgate/internal/media"
@@ -13,14 +14,22 @@ func TestCatalogEstimateAndComparison(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadDefault: %v", err)
 	}
-	if len(cat.List("")) < 15 {
-		t.Fatalf("expected at least 15 built-in models, got %d", len(cat.List("")))
+	if cat.Version != "2026-12-31" {
+		t.Fatalf("expected catalog version 2026-12-31, got %q", cat.Version)
+	}
+	if len(cat.List("")) < 30 {
+		t.Fatalf("expected at least 30 built-in models, got %d", len(cat.List("")))
 	}
 
-	// Alias resolution
+	// Flagship alias resolution
 	spec, ok := cat.Resolve("seedance")
-	if !ok || spec.ID != "seedance-2.5" {
-		t.Fatalf("expected alias seedance -> seedance-2.5, got %+v %v", spec, ok)
+	if !ok || spec.ID != "seedance-2.6" {
+		t.Fatalf("expected alias seedance -> seedance-2.6, got %+v %v", spec, ok)
+	}
+	// Backwards-compatible alias for seedance-2.5
+	spec25, ok := cat.Resolve("doubao-seedance-2.5")
+	if !ok || spec25.ID != "seedance-2.5" {
+		t.Fatalf("expected alias doubao-seedance-2.5 -> seedance-2.5, got %+v %v", spec25, ok)
 	}
 
 	// 5s * $0.08 * 1.5 (1080p) * 1.45 (audio) = $0.87
@@ -37,12 +46,132 @@ func TestCatalogEstimateAndComparison(t *testing.T) {
 	if est.Primary.EstimatedUSD != 0.87 {
 		t.Fatalf("expected $0.87, got $%.4f (%s)", est.Primary.EstimatedUSD, est.Primary.Breakdown)
 	}
-	if len(est.Comparisons) < 5 {
+	if est.Status != StatusActive || est.Warning != "" {
+		t.Fatalf("expected active status and no warning for seedance-2.5, got status=%q warning=%q", est.Status, est.Warning)
+	}
+	if len(est.Comparisons) < 15 {
 		t.Fatalf("expected video comparisons, got %d", len(est.Comparisons))
 	}
-	// Comparisons must be sorted cheapest-first (comfyui/wan2.1 at $0.00 first)
-	if est.Comparisons[0].EstimatedUSD != 0 {
+	// Comparisons must be sorted cheapest-first (local $0.00 models first)
+	if est.Comparisons[0].EstimatedUSD != 0 || !est.Comparisons[0].Local {
 		t.Fatalf("expected local $0.00 model first, got %+v", est.Comparisons[0])
+	}
+}
+
+func TestCatalog20261231LineupAndLifecycleMetadata(t *testing.T) {
+	cat, err := LoadDefault()
+	if err != nil {
+		t.Fatalf("LoadDefault: %v", err)
+	}
+
+	// Critical upstream_model fix: wan-3.0 -> wan3.0-video (max 30s) & wan-3.0-prime -> wan3.0-video-prime
+	wan3, ok := cat.Resolve("wan-3.0")
+	if !ok || wan3.UpstreamModel != "wan3.0-video" || wan3.MaxDurationSec != 30 || wan3.Status != StatusActive {
+		t.Fatalf("unexpected wan-3.0 spec: %+v", wan3)
+	}
+	wan3Prime, ok := cat.Resolve("wan-3.0-prime")
+	if !ok || wan3Prime.UpstreamModel != "wan3.0-video-prime" || wan3Prime.MaxDurationSec != 30 || wan3Prime.Status != StatusActive {
+		t.Fatalf("unexpected wan-3.0-prime spec: %+v", wan3Prime)
+	}
+
+	// Verify all new 2026-12-31 frontline video & image models + aliases
+	expected := []struct {
+		query    string
+		id       string
+		provider string
+		upstream string
+		modality media.Modality
+		status   string
+	}{
+		{"seedance-2.6", "seedance-2.6", "seedance", "doubao-seedance-2-6-261215", media.ModalityVideo, StatusActive},
+		{"doubao-seedance-2.6", "seedance-2.6", "seedance", "doubao-seedance-2-6-261215", media.ModalityVideo, StatusActive},
+		{"bytedance/seedance-2.6", "seedance-2.6", "seedance", "doubao-seedance-2-6-261215", media.ModalityVideo, StatusActive},
+		{"seedance", "seedance-2.6", "seedance", "doubao-seedance-2-6-261215", media.ModalityVideo, StatusActive},
+		{"seedance-2.6-flash", "seedance-2.6-flash", "seedance", "doubao-seedance-2-6-flash-261215", media.ModalityVideo, StatusActive},
+		{"magi-2.5", "magi-2.5", "fal", "sand-ai/magi-2.5/text-to-video", media.ModalityVideo, StatusActive},
+		{"sand-ai/magi-2.5", "magi-2.5", "fal", "sand-ai/magi-2.5/text-to-video", media.ModalityVideo, StatusActive},
+		{"fal/magi-2.5", "magi-2.5", "fal", "sand-ai/magi-2.5/text-to-video", media.ModalityVideo, StatusActive},
+		{"magi2.5", "magi-2.5", "fal", "sand-ai/magi-2.5/text-to-video", media.ModalityVideo, StatusActive},
+		{"magi-2", "magi-2", "fal", "sand-ai/magi-2/text-to-video", media.ModalityVideo, StatusActive},
+		{"sand-ai/magi-2", "magi-2", "fal", "sand-ai/magi-2/text-to-video", media.ModalityVideo, StatusActive},
+		{"fal/magi-2", "magi-2", "fal", "sand-ai/magi-2/text-to-video", media.ModalityVideo, StatusActive},
+		{"muse-video-2", "muse-video-2", "fal", "meta/muse-video-2/text-to-video", media.ModalityVideo, StatusActive},
+		{"meta/muse-video-2", "muse-video-2", "fal", "meta/muse-video-2/text-to-video", media.ModalityVideo, StatusActive},
+		{"muse-2", "muse-video-2", "fal", "meta/muse-video-2/text-to-video", media.ModalityVideo, StatusActive},
+		{"muse-video-2.0", "muse-video-2", "fal", "meta/muse-video-2/text-to-video", media.ModalityVideo, StatusActive},
+		{"kling-4.5", "kling-4.5", "kling", "kling-4.5-preview", media.ModalityVideo, StatusActive},
+		{"kling-v4.5", "kling-4.5", "kling", "kling-4.5-preview", media.ModalityVideo, StatusActive},
+		{"minimax-h3", "minimax-h3", "minimax", "MiniMax-H3", media.ModalityVideo, StatusActive},
+		{"minimax/h3", "minimax-h3", "minimax", "MiniMax-H3", media.ModalityVideo, StatusActive},
+		{"hailuo-3", "minimax-h3", "minimax", "MiniMax-H3", media.ModalityVideo, StatusActive},
+		{"vidu-q3", "vidu-q3", "fal", "fal-ai/vidu/q3/text-to-video", media.ModalityVideo, StatusActive},
+		{"luma-ray-3", "luma-ray-3", "luma", "ray-3", media.ModalityVideo, StatusActive},
+		{"ltx-2", "ltx-2", "fal", "fal-ai/ltx-2/text-to-video/fast", media.ModalityVideo, StatusActive},
+		{"comfyui/ltx-2", "comfyui/ltx-2", "comfyui", "ltx2_local_workflow", media.ModalityVideo, StatusActive},
+		{"gpt-image-2", "gpt-image-2", "openai", "gpt-image-2", media.ModalityImage, StatusActive},
+		{"seedream-5.5", "seedream-5.5", "seedance", "seedream-5-5", media.ModalityImage, StatusActive},
+		{"nano-banana-3", "nano-banana-3", "veo", "gemini-nano-banana-3", media.ModalityImage, StatusActive},
+		{"fal-flux-2-pro", "fal-flux-2-pro", "fal", "fal-ai/flux-2-pro", media.ModalityImage, StatusActive},
+	}
+	for _, tc := range expected {
+		sp, ok := cat.Resolve(tc.query)
+		if !ok {
+			t.Fatalf("failed to resolve %q", tc.query)
+		}
+		if sp.ID != tc.id || sp.Provider != tc.provider || sp.UpstreamModel != tc.upstream || sp.Modality != tc.modality || sp.Status != tc.status || sp.AsOf != "2026-12-31" {
+			t.Fatalf("mismatch for %q: got %+v", tc.query, sp)
+		}
+	}
+
+	// MAGI-2.5 reference price must sit above MAGI-2 720p base rate
+	magi2, _ := cat.Resolve("magi-2")
+	magi25, _ := cat.Resolve("magi-2.5")
+	if magi25.UnitPriceUSD <= magi2.UnitPriceUSD || !magi25.SupportsAudio {
+		t.Fatalf("expected magi-2.5 ($%.4f) > magi-2 ($%.4f) with audio support", magi25.UnitPriceUSD, magi2.UnitPriceUSD)
+	}
+
+	// Muse Video 2 must be $0.08/s and comfyui/ltx-2 must be local $0.00
+	muse, _ := cat.Resolve("muse-video-2")
+	if muse.UnitPriceUSD != 0.08 || !muse.SupportsAudio {
+		t.Fatalf("expected muse-video-2 at $0.08/s with audio, got %+v", muse)
+	}
+	localLTX, _ := cat.Resolve("comfyui/ltx-2")
+	if !localLTX.Local || localLTX.UnitPriceUSD != 0 {
+		t.Fatalf("expected comfyui/ltx-2 local $0.00, got %+v", localLTX)
+	}
+
+	// Legacy annotations with replacement guidance
+	for _, legacyID := range []string{"seedance-2.0", "kling-2.6", "luma-ray-2", "minimax-hailuo-2", "gpt-image-1"} {
+		sp, ok := cat.Resolve(legacyID)
+		if !ok || sp.Status != StatusLegacy || sp.Replacement == "" {
+			t.Fatalf("expected %s to be legacy with replacement, got %+v", legacyID, sp)
+		}
+	}
+
+	// Deprecated Sora models must surface clear 2026-09-24 warning & replacement while remaining estimable
+	for _, sora := range []struct {
+		id       string
+		expected float64
+	}{
+		{"sora-2", 0.40},
+		{"sora-2-pro", 1.20},
+	} {
+		est, err := cat.Estimate(media.EstimateRequest{Model: sora.id, Compare: true}, nil)
+		if err != nil {
+			t.Fatalf("Estimate(%s): %v", sora.id, err)
+		}
+		if est.Primary.EstimatedUSD != sora.expected {
+			t.Fatalf("Estimate(%s) = $%.4f, want $%.4f", sora.id, est.Primary.EstimatedUSD, sora.expected)
+		}
+		if est.Status != StatusDeprecated || est.Primary.Status != StatusDeprecated {
+			t.Fatalf("expected deprecated status for %s, got resp=%q primary=%q", sora.id, est.Status, est.Primary.Status)
+		}
+		if est.Replacement != "seedance-2.6" || est.Primary.Replacement != "seedance-2.6" {
+			t.Fatalf("expected replacement seedance-2.6 for %s, got %q", sora.id, est.Replacement)
+		}
+		if !strings.Contains(est.DeprecationNote, "2026-09-24") || !strings.Contains(est.Warning, "2026-09-24") || !strings.Contains(est.Warning, "seedance-2.6") {
+			t.Fatalf("expected deprecation warning mentioning 2026-09-24 and seedance-2.6, got note=%q warning=%q", est.DeprecationNote, est.Warning)
+		}
 	}
 }
 
@@ -73,8 +202,8 @@ models:
 		t.Fatal(err)
 	}
 	sp, ok := cat.Resolve("seedance-2.5")
-	if !ok || sp.UnitPriceUSD != 0.20 {
-		t.Fatalf("expected overridden price 0.20, got %+v", sp)
+	if !ok || sp.UnitPriceUSD != 0.20 || sp.Status != StatusActive {
+		t.Fatalf("expected overridden price 0.20 with default active status, got %+v", sp)
 	}
 	if _, ok := cat.Resolve("custom-studio-v1"); !ok {
 		t.Fatalf("expected new custom model to be registered")

@@ -1,5 +1,5 @@
 /**
- * Zero-dependency TypeScript SDK for MuxGate v0.6.0.
+ * Zero-dependency TypeScript SDK for MuxGate v0.7.0.
  * Works in Node 20+, Deno, Bun, Edge Workers, and modern browsers using standard Fetch & Web Crypto APIs.
  */
 
@@ -98,6 +98,8 @@ export interface EstimateRequest {
   compare?: boolean;
 }
 
+export type ModelLifecycleStatus = "active" | "legacy" | "deprecated";
+
 export interface EstimateItem {
   model: string;
   provider: string;
@@ -110,6 +112,10 @@ export interface EstimateItem {
   breakdown: string;
   configured: boolean;
   local: boolean;
+  status?: ModelLifecycleStatus;
+  replacement?: string;
+  deprecation_note?: string;
+  as_of?: string;
 }
 
 export interface EstimateResponse {
@@ -117,6 +123,10 @@ export interface EstimateResponse {
   comparisons?: EstimateItem[];
   currency: string;
   pricing_note?: string;
+  status?: ModelLifecycleStatus;
+  replacement?: string;
+  deprecation_note?: string;
+  warning?: string;
 }
 
 export interface ShotManifestShot {

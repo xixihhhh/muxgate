@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: MuxGate Async Multimodal Media Gateway API
-  version: 0.6.0
+  version: 0.7.0
   summary: Single-binary async AI video, image & audio gateway with drop-in OpenAI-compatible /v1/images/generations proxy, SHA-256 cache, batch matrix engine, HMAC webhooks, multi-project quotas, Asset Vault, and live SSE.
   description: |
     MuxGate is a pure-Go (`CGO_ENABLED=0`) async multimodal media gateway for AI video
@@ -51,7 +51,7 @@ paths:
                 type: object
                 properties:
                   status: { type: string, examples: ["ok"] }
-                  version: { type: string, examples: ["0.6.0"] }
+                  version: { type: string, examples: ["0.7.0"] }
                   mode: { type: string, enum: [live, vcr, dry-run] }
                   cache_enabled: { type: boolean }
                   active_jobs: { type: integer }
@@ -670,14 +670,17 @@ paths:
   /v1/models:
     get:
       tags: [OpenAI]
-      summary: OpenAI-compatible model catalog with USD pricing metadata
+      summary: OpenAI-compatible model catalog with USD pricing and lifecycle metadata
       parameters:
         - name: modality
           in: query
           schema: { type: string, enum: [video, image, audio] }
+        - name: status
+          in: query
+          schema: { type: string, enum: [active, legacy, deprecated] }
       responses:
         "200":
-          description: Model list
+          description: Model list with catalog_version and per-model status, replacement, deprecation_note and as_of metadata
 
   /v1/capabilities:
     get:
@@ -1128,12 +1131,36 @@ components:
         count: { type: integer }
         compare: { type: boolean }
 
+    EstimateItem:
+      type: object
+      properties:
+        model: { type: string }
+        provider: { type: string }
+        display_name: { type: string }
+        modality: { type: string, enum: [video, image, audio] }
+        estimated_usd: { type: number }
+        unit_price_usd: { type: number }
+        unit: { type: string }
+        multiplier: { type: number }
+        breakdown: { type: string }
+        configured: { type: boolean }
+        local: { type: boolean }
+        status: { type: string, enum: [active, legacy, deprecated] }
+        replacement: { type: string }
+        deprecation_note: { type: string }
+        as_of: { type: string, examples: ["2026-12-31"] }
+
     EstimateResponse:
       type: object
       properties:
         currency: { type: string }
-        primary: { type: object }
-        comparisons: { type: array, items: { type: object } }
+        pricing_note: { type: string }
+        status: { type: string, enum: [active, legacy, deprecated] }
+        replacement: { type: string }
+        deprecation_note: { type: string }
+        warning: { type: string }
+        primary: { $ref: "#/components/schemas/EstimateItem" }
+        comparisons: { type: array, items: { $ref: "#/components/schemas/EstimateItem" } }
 
     BatchRequest:
       type: object

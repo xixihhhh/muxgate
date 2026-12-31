@@ -109,7 +109,7 @@ func TestAllTenProviderAdapters(t *testing.T) {
 		}))
 		defer srv.Close()
 		a := NewWan(config.ProviderEntry{APIKey: "ds-key", BaseURL: srv.URL}, srv.Client())
-		req := &ProviderRequest{Model: catalog.ModelSpec{UpstreamModel: "wanx3.0-t2v-plus", Modality: media.ModalityVideo}, Request: media.JobRequest{Prompt: "ocean waves"}}
+		req := &ProviderRequest{Model: catalog.ModelSpec{UpstreamModel: "wan3.0-video", Modality: media.ModalityVideo}, Request: media.JobRequest{Prompt: "ocean waves"}}
 		sub, err := a.Submit(ctx, req)
 		if err != nil || sub.TaskID != "wan-1" {
 			t.Fatalf("wan submit: %v", err)

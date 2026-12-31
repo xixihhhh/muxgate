@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-31
+
+- Refresh the built-in multimodal pricing catalog (`internal/catalog/pricing.yaml`, `as_of: 2026-12-31`): fix `wan-3.0` upstream model ID to DashScope's official `wan3.0-video` (`max_duration_sec: 30`), add `wan-3.0-prime` (`wan3.0-video-prime`), and add 2026-12-31 frontline video & image models (`seedance-2.6`, `seedance-2.6-flash`, `muse-video-2` at `$0.08/s`, `magi-2.5`, `magi-2`, `kling-4.5`, `minimax-h3`, `vidu-q3`, `luma-ray-3`, `ltx-2`, local free `comfyui/ltx-2`, `gpt-image-2`, `seedream-5.5`, `nano-banana-3`, `fal-flux-2-pro`).
+- Add model lifecycle metadata (`status`: `active` / `legacy` / `deprecated`, `replacement`, `deprecation_note`, `as_of`, and estimate `warning`) across `catalog`, `GET /v1/models`, `POST /v1/media/estimate`, native MCP tools (`estimate_media_cost`, `list_media_models`), embedded dashboard, OpenAPI 3.1, and CLI (`muxgate catalog`, `muxgate estimate`).
+- Mark `sora-2` / `sora-2-pro` as `deprecated` (OpenAI shut down Sora API on `2026-09-24`) with migration guidance to `seedance-2.6` / `muse-video-2` / `magi-2` while preserving backward compatibility for historical ledgers and legacy aliases (`seedance-2.0`, `kling-2.6`, `luma-ray-2`, `minimax-hailuo-2`, `gpt-image-1`, etc. marked `legacy`).
+- Upgrade `docs/budget-sandbox.html` and bilingual `docs/index.html` with interactive 2026-12-31 model cost comparisons, local `$0.00` ComfyUI LTX-2 comparison, and live `sora-2` deprecation warning alerts; ensure all `docs/*.html` pages carry self-referencing canonical links.
+
 ## [0.6.0] - 2026-12-27
 
 - Add Luma Dream Machine and Runway Gen-4 family jobs, digest-checked dry runs, offline HTTP fixtures and VCR replays. The legacy Sora adapter requires a compatible endpoint because the first-party service retired.
@@ -81,7 +88,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - SHA-256 request deduplication cache preventing double-billed retries, pre-flight USD cost estimator, automatic provider fallback chains, local asset mirroring, embedded web dashboard, and native stdio MCP server.
 - Cross-platform static release binaries (`linux`/`darwin`/`windows`) and `<20MB` multi-stage Docker image.
 
-[Unreleased]: https://github.com/xixihhhh/muxgate/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/xixihhhh/muxgate/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/xixihhhh/muxgate/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/xixihhhh/muxgate/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/xixihhhh/muxgate/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/xixihhhh/muxgate/compare/v0.3.0...v0.4.0

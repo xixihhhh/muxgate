@@ -4,9 +4,9 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>MuxGate · AI video gateway with budget limits and emergency freeze</title>
-<meta name="description" content="Run one local gateway for AI video, image and audio jobs. Test project limits, idempotent retries, emergency freezes and cost exports in an offline browser sandbox." />
+<meta name="description" content="Run one local gateway for AI video, image and audio jobs with 2026-12-31 model catalog and lifecycle metadata. Test project limits, idempotent retries, emergency freezes and cost exports in an offline browser sandbox." />
 <meta property="og:title" content="MuxGate · AI video gateway with budget limits and emergency freeze" />
-<meta property="og:description" content="Run one local gateway for AI video, image and audio jobs. Test project limits, idempotent retries, emergency freezes and cost exports in an offline browser sandbox." />
+<meta property="og:description" content="Run one local gateway for AI video, image and audio jobs with 2026-12-31 model catalog and lifecycle metadata. Test project limits, idempotent retries, emergency freezes and cost exports in an offline browser sandbox." />
 <meta property="og:image" content="https://xixihhhh.github.io/muxgate/assets/social-preview.png" />
 <meta property="og:url" content="https://xixihhhh.github.io/muxgate/" />
 <meta name="twitter:card" content="summary_large_image" />
@@ -18,7 +18,7 @@
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "MuxGate",
-  "softwareVersion": "0.6.0",
+  "softwareVersion": "0.7.0",
   "applicationCategory": "DeveloperApplication",
   "operatingSystem": "macOS, Linux, Windows",
   "offers": {
@@ -26,7 +26,7 @@
     "price": "0",
     "priceCurrency": "USD"
   },
-  "description": "Run one local gateway for AI video, image and audio jobs. Test project limits, idempotent retries, emergency freezes and cost exports in an offline browser sandbox.",
+  "description": "Run one local gateway for AI video, image and audio jobs with 2026-12-31 model catalog and lifecycle metadata. Test project limits, idempotent retries, emergency freezes and cost exports in an offline browser sandbox.",
   "url": "https://xixihhhh.github.io/muxgate/",
   "license": "https://opensource.org/licenses/MIT",
   "sameAs": [
@@ -35,6 +35,7 @@
   "inLanguage": "en",
   "image": "https://xixihhhh.github.io/muxgate/assets/social-preview.png",
   "featureList": [
+    "2026-12-31 multimodal pricing catalog and lifecycle metadata",
     "Project budgets",
     "Idempotent media requests",
     "Persistent submission freeze",
@@ -74,10 +75,10 @@
     },
     {
       "@type": "Question",
-      "name": "Have the video adapters been tested against paid services?",
+      "name": "How does MuxGate handle deprecated models like Sora 2?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "The Luma, Runway and Sora-compatible adapters use offline contract fixtures and recorded responses. The default host refuses new Sora orders. A compatible service must be configured separately. Verify paid availability and prices with your provider."
+        "text": "OpenAI shut down the Sora API on 2026-09-24. MuxGate marks sora-2 and sora-2-pro as deprecated with replacement recommendations (seedance-2.6, muse-video-2, magi-2) and surfaces warnings in estimates, CLI, HTTP and MCP while keeping historical ledger queries compatible."
       }
     }
   ]
@@ -95,6 +96,7 @@
     --ink-3: #71717A;
     --signal: #F97316;
     --emerald: #10B981;
+    --crimson: #F87171;
     --btn-bg: #FAFAFA;
     --btn-ink: #09090B;
     --btn-hover: #E4E4E7;
@@ -115,6 +117,7 @@
     --ink-3: #71717A;
     --signal: #EA580C;
     --emerald: #059669;
+    --crimson: #DC2626;
     --btn-bg: #0C0C0E;
     --btn-ink: #FAFAFA;
     --btn-hover: #27272A;
@@ -129,7 +132,7 @@
   body {
     background: var(--bg);
     color: var(--ink);
-    font-family: -apple-system, BlinkMacSystemFont, "Inter", "SF Pro Display", "Segoe UI", sans-serif;
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "SF Pro Display", "Segoe UI", "PingFang SC", sans-serif;
     font-size: 14px;
     line-height: 1.55;
     -webkit-font-smoothing: antialiased;
@@ -148,7 +151,6 @@
     background: var(--bg);
   }
 
-  /* Architectural Sticky Nav */
   nav {
     position: sticky; top: 0; z-index: 40;
     background: color-mix(in srgb, var(--bg) 88%, transparent);
@@ -174,6 +176,7 @@
     cursor: pointer; border: 1px solid var(--hairline-hi);
     background: transparent; color: var(--ink-2);
     transition: all 0.14s ease;
+    white-space: nowrap;
   }
   .btn:hover { color: var(--ink); border-color: var(--ink-3); background: var(--surface); }
   .btn-solid {
@@ -182,7 +185,6 @@
   .btn-solid:hover { background: var(--btn-hover); border-color: var(--btn-hover); color: var(--btn-ink); }
   .btn-sm { height: 30px; padding: 0 11px; font-size: 12px; }
 
-  /* Asymmetric Editorial Hero */
   .hero {
     border-bottom: 1px solid var(--hairline);
     background-image: linear-gradient(var(--grid-line) 1px, transparent 1px),
@@ -210,13 +212,13 @@
     font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase;
     color: var(--ink-2); margin-bottom: 20px;
   }
-  .dot-sig { width: 6px; height: 6px; border-radius: 50%; background: var(--signal); }
-  .dot-em { width: 6px; height: 6px; border-radius: 50%; background: var(--emerald); }
+  .dot-sig { width: 6px; height: 6px; border-radius: 50%; background: var(--signal); flex-shrink: 0; }
+  .dot-em { width: 6px; height: 6px; border-radius: 50%; background: var(--emerald); flex-shrink: 0; }
 
   h1 {
-    font-size: clamp(36px, 4.8vw, 56px);
+    font-size: clamp(34px, 4.6vw, 54px);
     font-weight: 700;
-    line-height: 1.04;
+    line-height: 1.06;
     letter-spacing: -0.04em;
     color: var(--ink);
     margin-bottom: 18px;
@@ -233,8 +235,8 @@
   .hero-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 22px; }
 
   .cmd-bar {
-    display: inline-flex; align-items: center; justify-content: space-between; gap: 14px;
-    max-width: 100%;
+    display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    width: fit-content; max-width: 100%;
     padding: 8px 10px 8px 14px;
     border: 1px solid var(--hairline-hi);
     border-radius: 5px;
@@ -242,10 +244,10 @@
     font-family: ui-monospace, "SF Mono", Menlo, monospace;
     font-size: 12px; color: var(--ink-2);
   }
-  .cmd-bar code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cmd-bar code { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .cmd-bar button { flex-shrink: 0; }
   .cmd-bar .prompt-sym { color: var(--signal); margin-right: 6px; }
 
-  /* Machined Hardware Spec Column */
   .hero-spec {
     background: var(--surface);
     display: flex; flex-direction: column; justify-content: space-between;
@@ -274,7 +276,6 @@
   }
   .spec-v.em { color: var(--emerald); }
 
-  /* Console Showcase Frame with + Corner Registration Ticks */
   .showcase {
     padding: 36px;
     background: var(--bg);
@@ -295,7 +296,6 @@
   .tick-bl { bottom: -6px; left: -6px; }
   .tick-br { bottom: -6px; right: -6px; }
 
-  /* Section Header */
   .sec-bar {
     padding: 40px 36px 24px;
     border-bottom: 1px solid var(--hairline);
@@ -309,7 +309,6 @@
   .sec-bar h2 { font-size: 26px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.15; }
   .sec-bar p { color: var(--ink-2); font-size: 14px; max-width: 440px; }
 
-  /* 4-Column Shared-Hairline Bento */
   .bento-4 {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -335,7 +334,6 @@
     padding: 1px 4px; border-radius: 3px; background: var(--elev); color: var(--ink);
   }
 
-  /* Precision Financial Instrument — Savings Calculator */
   .calc-grid {
     display: grid;
     grid-template-columns: minmax(0, 1.15fr) minmax(300px, 0.85fr);
@@ -357,15 +355,27 @@
   .field select {
     height: 36px; background: var(--surface); border: 1px solid var(--hairline-hi);
     border-radius: 5px; padding: 0 10px; font-size: 13px; color: var(--ink); outline: none;
+    max-width: 100%;
   }
   .field select:focus { border-color: var(--signal); }
   .field input[type="range"] { width: 100%; accent-color: var(--signal); cursor: pointer; }
 
+  .dep-note {
+    margin-top: 14px;
+    padding: 10px 12px;
+    border-radius: 5px;
+    border: 1px solid color-mix(in srgb, var(--crimson) 45%, transparent);
+    background: color-mix(in srgb, var(--crimson) 10%, transparent);
+    color: var(--crimson);
+    font-size: 12.5px;
+  }
+
   .bars { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--hairline); display: flex; flex-direction: column; gap: 11px; }
-  .bar-meta { display: flex; justify-content: space-between; font-size: 12px; color: var(--ink-2); margin-bottom: 5px; }
+  .bar-meta { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--ink-2); margin-bottom: 5px; }
   .bar-track { height: 3px; background: var(--elev); overflow: hidden; }
   .bar-fill { height: 100%; background: var(--ink-3); }
   .bar-fill.active { background: var(--signal); }
+  .bar-fill.free { background: var(--emerald); }
 
   .save-label {
     font-family: ui-monospace, "SF Mono", Menlo, monospace;
@@ -380,12 +390,11 @@
   }
   .save-annual { font-size: 13px; color: var(--ink-2); margin-bottom: 22px; }
   .ledger-row {
-    display: flex; justify-content: space-between; padding: 11px 0;
+    display: flex; justify-content: space-between; gap: 12px; padding: 11px 0;
     border-top: 1px solid var(--hairline); font-size: 13px; color: var(--ink-2);
   }
   .ledger-row strong { color: var(--ink); font-weight: 600; }
 
-  /* Code Tabs */
   .code-section { border-bottom: 1px solid var(--hairline); }
   .code-bar {
     padding: 12px 24px;
@@ -412,7 +421,6 @@
     background: var(--code-bg); color: var(--code-ink);
   }
 
-  /* Open AI Video Suite 3-Col Strip */
   .suite-3 {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -441,20 +449,19 @@
   .adapter-note { margin-top: 14px; color: var(--ink-2); font-size: 13px; }
   .adapter-note a { text-decoration: underline; }
   #code-view h3 { padding: 14px 28px; font-size: 15px; }
-  #code-view pre, .cmd-bar code { white-space: pre-wrap; overflow-wrap: anywhere; }
-  .cmd-bar { display: flex; width: fit-content; }
-  .cmd-bar button { flex-shrink: 0; }
+  #code-view pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   .interactive #code-view h3, .interactive .example-only,
-  html:not(.interactive) :is(.code-bar, .cmd-bar button, #theme-btn, .calc-controls) { display: none; }
+  html:not(.interactive) :is(.code-bar, .cmd-bar button, #theme-btn, #lang-btn, .calc-controls) { display: none; }
   html:not(.interactive) .calc-grid { grid-template-columns: 1fr; }
   @media (max-width: 560px) {
     .nav-inner { gap: 8px; padding: 0 14px; }
     .nav-right { gap: 5px; }
-    .nav-right .btn { padding: 0 7px; }
+    .nav-right .btn { padding: 0 8px; }
     .hero-main { padding-top: 32px; }
     .hero-grid, .calc-grid { grid-template-columns: minmax(0, 1fr); }
     .hero-actions .sandbox-link { flex-basis: 100%; justify-content: center; }
     #code-view pre { padding: 18px; }
+    footer { padding: 20px; }
   }
 </style>
 </head>
@@ -471,14 +478,14 @@
       <span>muxgate</span>
     </a>
     <div class="nav-links">
-      <a href="#architecture">Architecture</a>
-      <a href="#calculator">Calculator</a>
-      <a href="#quickstart">Quick Start</a>
-      <a href="#suite">Video Suite</a>
+      <a href="#architecture" data-zh="核心架构">Architecture</a>
+      <a href="#calculator" data-zh="省钱计算器">Calculator</a>
+      <a href="#quickstart" data-zh="快速上手">Quick Start</a>
+      <a href="#suite" data-zh="视频工具链">Video Suite</a>
     </div>
     <div class="nav-right">
       <button id="theme-btn" class="btn btn-sm" onclick="toggleTheme()" aria-label="Toggle theme">Light</button>
-      <a class="btn btn-sm" href="https://github.com/xixihhhh/muxgate/blob/main/README.zh-CN.md">中文</a>
+      <button id="lang-btn" class="btn btn-sm" onclick="toggleLang()" lang="zh-CN">中文</button>
       <a class="btn btn-sm btn-solid" href="https://github.com/xixihhhh/muxgate">GitHub ↗</a>
     </div>
   </div>
@@ -488,31 +495,31 @@
   <header class="hero">
     <div class="hero-grid">
       <div class="hero-main">
-        <div class="eyebrow"><span class="dot-sig"></span>Single Go Binary · MIT · 10-Tool Native MCP · OpenAPI 3.1</div>
-        <h1>One local gateway for AI <span class="signal">video</span>, image &amp; audio.</h1>
-        <p class="hero-sub">Route video, image and audio jobs through one local gateway. Set project budgets, reuse jobs on retries and pause new submissions while keeping completed media available.</p>
+        <div class="eyebrow"><span class="dot-sig"></span><span data-zh="单二进制 Go · MIT · 2026-12-31 模型目录 · 10 工具原生 MCP">Single Go Binary · MIT · 2026-12-31 Catalog · 10-Tool Native MCP</span></div>
+        <h1 id="hero-h1">One local gateway for AI <span class="signal">video</span>, image &amp; audio.</h1>
+        <p class="hero-sub" data-zh="统一路由 Seedance 2.6、Muse Video 2、MAGI-2.5/2、Wan 3.0、Kling 4.5 与 ComfyUI LTX-2。内置项目硬预算、幂等重试复用、紧急停单与模型退役告警。">Route Seedance 2.6, Muse Video 2, MAGI-2.5/2, Wan 3.0, Kling 4.5 and ComfyUI LTX-2 through one local gateway. Enforce project budgets, reuse idempotent retries, pause submissions and flag deprecated models.</p>
         <div class="hero-actions">
-          <a class="btn btn-solid sandbox-link" href="budget-sandbox.html">Try the 15s budget sandbox</a>
-          <a class="btn" href="#quickstart">Quick start</a>
-          <a class="btn" href="#calculator">Savings Calculator</a>
-          <a class="btn" href="https://github.com/xixihhhh/muxgate/releases/latest">Releases v0.6.0</a>
+          <a id="sandbox-cta" class="btn btn-solid sandbox-link" href="budget-sandbox.html" data-zh="体验 15 秒预算与比价沙盘">Try the 15s budget sandbox</a>
+          <a class="btn" href="#quickstart" data-zh="快速开始">Quick start</a>
+          <a class="btn" href="#calculator" data-zh="省钱计算器">Savings Calculator</a>
+          <a class="btn" href="https://github.com/xixihhhh/muxgate/releases/latest" data-zh="发布版本 v0.7.0">Releases v0.7.0</a>
         </div>
         <div class="cmd-bar">
           <code><span class="prompt-sym">$</span>brew install xixihhhh/tap/muxgate &amp;&amp; muxgate serve --mode dry-run</code>
-          <button class="btn btn-sm" style="height:24px;padding:0 9px;font-size:11px" onclick="copyInstall(this)">Copy</button>
+          <button class="btn btn-sm" style="height:24px;padding:0 9px;font-size:11px" onclick="copyInstall(this)" data-zh="复制">Copy</button>
         </div>
-        <p class="adapter-note">No install or provider calls in the sandbox. Video adapters use <a href="#faq">offline contract tests</a>. Check paid access and billing with your provider.</p>
+        <p class="adapter-note" id="adapter-note">No install or provider calls in the sandbox. Video adapters use <a href="#faq">offline contract tests</a>. Check paid access and billing with your provider.</p>
       </div>
 
       <aside class="hero-spec">
-        <div class="spec-hdr"><span>Hardware Spec</span><span>v0.6.0</span></div>
+        <div class="spec-hdr"><span data-zh="硬件规格">Hardware Spec</span><span>v0.7.0</span></div>
         <div class="spec-list">
-          <div class="spec-row"><span class="spec-k">Static Binary</span><span class="spec-v">CGO=0</span></div>
-          <div class="spec-row"><span class="spec-k">OpenAI Proxy</span><span class="spec-v">1-Line baseURL</span></div>
-          <div class="spec-row"><span class="spec-k">Cache Hit</span><span class="spec-v em">$0.00</span></div>
-          <div class="spec-row"><span class="spec-k">Batch Matrix</span><span class="spec-v">1–16 Workers</span></div>
-          <div class="spec-row"><span class="spec-k">Native MCP</span><span class="spec-v">10 Guarded Tools</span></div>
-          <div class="spec-row"><span class="spec-k">Client SDKs</span><span class="spec-v">Zero-Dep TS &amp; Py</span></div>
+          <div class="spec-row"><span class="spec-k" data-zh="静态二进制">Static Binary</span><span class="spec-v">CGO=0</span></div>
+          <div class="spec-row"><span class="spec-k" data-zh="定价目录">Model Catalog</span><span class="spec-v">2026-12-31</span></div>
+          <div class="spec-row"><span class="spec-k" data-zh="缓存命中">Cache Hit</span><span class="spec-v em">$0.00</span></div>
+          <div class="spec-row"><span class="spec-k" data-zh="批量矩阵">Batch Matrix</span><span class="spec-v">1–16 Workers</span></div>
+          <div class="spec-row"><span class="spec-k" data-zh="原生 MCP">Native MCP</span><span class="spec-v">10 Guarded Tools</span></div>
+          <div class="spec-row"><span class="spec-k" data-zh="客户端 SDK">Client SDKs</span><span class="spec-v">Zero-Dep TS &amp; Py</span></div>
         </div>
       </aside>
     </div>
@@ -529,31 +536,31 @@
   <section id="architecture">
     <div class="sec-bar">
       <div>
-        <div class="sec-k">01 · Middleware Pillars</div>
-        <h2>Machined for expensive async media jobs.</h2>
+        <div class="sec-k" data-zh="01 · 中间件核心能力">01 · Middleware Pillars</div>
+        <h2 data-zh="专为昂贵的异步多模态任务打造。">Machined for expensive async media jobs.</h2>
       </div>
-      <p>Set limits before sending jobs upstream, mirror completed files and inspect costs by project.</p>
+      <p data-zh="下单前先估算并卡住预算，产物自动镜像防过期，按项目与模型对账并标出退役模型。">Estimate and cap costs before sending jobs upstream, mirror completed files, reconcile spend by project and catch deprecated models early.</p>
     </div>
     <div class="bento-4">
       <div class="bento-cell">
-        <div class="bento-idx">01 / Batch Matrix</div>
+        <div class="bento-idx" data-zh="01 / 批量矩阵">01 / Batch Matrix</div>
         <h3><code>shot-manifest.json</code> Engine</h3>
-        <p>Ingest v1.0 storyboards with 1–16 bounded workers, hard batch <code>max_cost_usd</code> breaker, in-batch dedup, and resolved <code>/assets/...</code> export.</p>
+        <p data-zh="直接吞吐 v1.0 分镜清单，支持 1–16 受控并发、批次 max_cost_usd 硬熔断、批内去重及 /assets/... 成品导出。">Ingest v1.0 storyboards with 1–16 bounded workers, hard batch <code>max_cost_usd</code> breaker, in-batch dedup, and resolved <code>/assets/...</code> export.</p>
       </div>
       <div class="bento-cell">
-        <div class="bento-idx">02 / Asset Vault</div>
+        <div class="bento-idx" data-zh="02 / 资产库">02 / Asset Vault</div>
         <h3><code>asset_&lt;sha256&gt;</code> &amp; S3 Mirror</h3>
-        <p>Upload reference assets (multipart/base64) keyed by SHA-256 for deterministic cross-provider cache keys, plus auto-mirror to local or S3 SigV4.</p>
+        <p data-zh="按 SHA-256 去重上传参考资产，生成跨供应商一致的缓存键，并将结果自动镜像到本地或 S3 / R2。">Upload reference assets (multipart/base64) keyed by SHA-256 for deterministic cross-provider cache keys, plus auto-mirror to local or S3 SigV4.</p>
       </div>
       <div class="bento-cell">
-        <div class="bento-idx">03 / Multi-Project</div>
-        <h3>Isolated Quotas &amp; Auth</h3>
-        <p>Rotate project keys and cap daily spending. Use the <a href="https://github.com/xixihhhh/muxgate#freeze-rotate-keys-and-export-costs">admin controls</a> to pause submissions or export CSV and JSON ledgers.</p>
+        <div class="bento-idx" data-zh="03 / 生命周期与配额">03 / Lifecycle &amp; Quotas</div>
+        <h3 data-zh="目录状态与多项目熔断">Active / Legacy / Deprecated</h3>
+        <p data-zh="内置 2026-12-31 定价目录、wan3.0-video 官方 ID、sora-2 停服告警、项目密钥轮换、全局停单与 CSV/JSON 账本导出。">Built-in 2026-12-31 catalog, official <code>wan3.0-video</code> ID, <code>sora-2</code> shutdown warnings, key rotation, intake freeze and CSV/JSON ledgers.</p>
       </div>
       <div class="bento-cell">
-        <div class="bento-idx">04 / Live Signals</div>
+        <div class="bento-idx" data-zh="04 / 实时信号">04 / Live Signals</div>
         <h3>SSE, Telemetry &amp; HMAC Hooks</h3>
-        <p>Stream <code>/v1/events</code>, monitor provider p50, p95 and p99 latency in Prometheus, and reconcile project costs by model and day.</p>
+        <p data-zh="实时推送 /v1/events 事件流，在 Prometheus 监控各厂商 P50/P95/P99 延迟，按项目与模型日维度对账。">Stream <code>/v1/events</code>, monitor provider p50, p95 and p99 latency in Prometheus, and reconcile project costs by model and day.</p>
       </div>
     </div>
   </section>
@@ -561,67 +568,74 @@
   <section id="calculator">
     <div class="sec-bar">
       <div>
-        <div class="sec-k">02 · Cost Telemetry</div>
-        <h2>Cache &amp; Multi-Provider Savings Calculator</h2>
+        <div class="sec-k" data-zh="02 · 成本遥测">02 · Cost Telemetry</div>
+        <h2 data-zh="2026-12-31 缓存与跨厂商省钱计算器">2026-12-31 Cache &amp; Multi-Provider Savings Calculator</h2>
       </div>
-      <p>Explore monthly estimates using sample rates. Check your provider’s invoice for actual charges.</p>
+      <p data-zh="基于 2026-12-31 可覆盖参考价探索月度成本与缓存收益，真实扣费以供应商账单为准。">Explore monthly estimates using overridable 2026-12-31 reference rates. Check your provider’s invoice for actual charges.</p>
     </div>
 
     <div class="calc-grid">
       <div class="calc-controls">
         <div class="form-2">
           <div class="field">
-            <label>Primary Video Model</label>
+            <label data-zh="主视频模型">Primary Video Model</label>
             <select id="c-model" onchange="recalc()">
-              <option value="seedance-2.5" selected>Seedance 2.5 ($0.08/s)</option>
-              <option value="kling-3.0">Kling 3.0 Pro ($0.11/s)</option>
-              <option value="wan-3.0">Wan 3.0 Plus ($0.055/s)</option>
-              <option value="minimax-hailuo-2">MiniMax Hailuo 02 ($0.065/s)</option>
+              <option value="seedance-2.6" selected>Seedance 2.6 ($0.10/s)</option>
+              <option value="muse-video-2">Muse Video 2 ($0.08/s)</option>
+              <option value="magi-2.5">MAGI-2.5 ($0.14/s · 70 Refs)</option>
+              <option value="magi-2">MAGI-2 ($0.09/s)</option>
+              <option value="wan-3.0">Wan 3.0 · wan3.0-video ($0.055/s)</option>
+              <option value="kling-4.5">Kling 4.5 ($0.14/s)</option>
+              <option value="minimax-h3">MiniMax H3 ($0.085/s)</option>
+              <option value="ltx-2">LTX-2 Fast ($0.04/s)</option>
+              <option value="comfyui/ltx-2">ComfyUI LTX-2 ($0.00 Local)</option>
               <option value="veo-3.1">Google Veo 3.1 ($0.25/s)</option>
+              <option value="sora-2">Sora 2 (Deprecated 2026-09-24)</option>
             </select>
           </div>
           <div class="field">
-            <label>Resolution</label>
+            <label data-zh="分辨率">Resolution</label>
             <select id="c-res" onchange="recalc()">
               <option value="720p">720p (1.0x)</option>
-              <option value="1080p" selected>1080p (1.4–1.5x)</option>
-              <option value="480p">480p (0.7x)</option>
+              <option value="1080p" selected>1080p</option>
+              <option value="4k">4K</option>
             </select>
           </div>
           <div class="field">
-            <label><span>Clip Duration</span><span class="mono" id="lbl-dur" style="color:var(--ink)">5s</span></label>
-            <input id="c-dur" type="range" min="3" max="10" value="5" oninput="recalc()" />
+            <label><span data-zh="单条时长">Clip Duration</span><span class="mono" id="lbl-dur" style="color:var(--ink)">5s</span></label>
+            <input id="c-dur" type="range" min="4" max="30" value="5" oninput="recalc()" />
           </div>
           <div class="field">
-            <label><span>Monthly Jobs</span><span class="mono" id="lbl-jobs" style="color:var(--ink)">600</span></label>
+            <label><span data-zh="月度任务量">Monthly Jobs</span><span class="mono" id="lbl-jobs" style="color:var(--ink)">600</span></label>
             <input id="c-jobs" type="range" min="50" max="5000" step="50" value="600" oninput="recalc()" />
           </div>
           <div class="field">
-            <label><span>Retry / CI Hit Rate</span><span class="mono" id="lbl-hit" style="color:var(--ink)">35%</span></label>
+            <label><span data-zh="重试 / CI 缓存命中率">Retry / CI Hit Rate</span><span class="mono" id="lbl-hit" style="color:var(--ink)">35%</span></label>
             <input id="c-hit" type="range" min="10" max="75" step="5" value="35" oninput="recalc()" />
           </div>
           <div class="field" style="justify-content:center;padding-top:16px">
             <label style="justify-content:flex-start;gap:9px;cursor:pointer;text-transform:none;letter-spacing:0;font-family:inherit;font-size:13px;color:var(--ink)">
               <input id="c-audio" type="checkbox" checked onchange="recalc()" style="accent-color:var(--signal)" />
-              Synchronized Native Audio
+              <span data-zh="启用原生同步音频">Synchronized Native Audio</span>
             </label>
           </div>
         </div>
+        <div id="c-dep-note" class="dep-note" role="alert" hidden></div>
         <div class="bars" id="c-bars"></div>
       </div>
 
       <div class="calc-ledger">
-        <p class="example-only">Example using 600 five-second Seedance 2.5 clips at 1080p with audio and a 35% cache hit rate.</p>
+        <p class="example-only">Example using 600 five-second Seedance 2.6 clips at 1080p with audio and a 35% cache hit rate.</p>
         <div>
-          <div class="save-label"><span class="dot-em"></span>Estimated Monthly Cache Savings</div>
-          <div class="save-big" id="r-saved">$182.70</div>
-          <div class="save-annual">Annualized savings: <strong class="mono" id="r-annual" style="color:var(--ink)">$2,192.40 / yr</strong></div>
+          <div class="save-label"><span class="dot-em"></span><span data-zh="预估月度缓存节省">Estimated Monthly Cache Savings</span></div>
+          <div class="save-big" id="r-saved">$205.54</div>
+          <div class="save-annual"><span data-zh="年化节省：">Annualized savings: </span><strong class="mono" id="r-annual" style="color:var(--ink)">$2,466.45 / yr</strong></div>
         </div>
         <div>
-          <div class="ledger-row"><span>Cost per single clip</span><strong class="mono" id="r-unit">$0.8700</strong></div>
-          <div class="ledger-row"><span>Raw vendor spend (no cache)</span><strong class="mono" id="r-raw">$522.00</strong></div>
-          <div class="ledger-row"><span>MuxGate net live spend</span><strong class="mono" id="r-net">$339.30</strong></div>
-          <div class="ledger-row"><span>Local ComfyUI fallback</span><strong class="mono" style="color:var(--emerald)">$0.00 API</strong></div>
+          <div class="ledger-row"><span data-zh="单条片段预估费用">Cost per single clip</span><strong class="mono" id="r-unit">$0.9788</strong></div>
+          <div class="ledger-row"><span data-zh="无缓存原始月支出">Raw vendor spend (no cache)</span><strong class="mono" id="r-raw">$587.25</strong></div>
+          <div class="ledger-row"><span data-zh="MuxGate 净实付支出">MuxGate net live spend</span><strong class="mono" id="r-net">$381.71</strong></div>
+          <div class="ledger-row"><span data-zh="本地 ComfyUI LTX-2 兜底">Local ComfyUI LTX-2 fallback</span><strong class="mono" style="color:var(--emerald)">$0.00 API</strong></div>
         </div>
       </div>
     </div>
@@ -630,10 +644,10 @@
   <section id="quickstart" class="code-section">
     <div class="sec-bar">
       <div>
-        <div class="sec-k">03 · Integration</div>
-        <h2>Drop-in HTTP, Docker, CLI &amp; Native MCP.</h2>
+        <div class="sec-k" data-zh="03 · 集成接入">03 · Integration</div>
+        <h2 data-zh="开箱即用的 HTTP、Docker、CLI 与原生 MCP。">Drop-in HTTP, Docker, CLI &amp; Native MCP.</h2>
       </div>
-      <p>Zero Node or Python runtime required. The exact same binary serves HTTP, Web Dashboard, and JSON-RPC 2.0 stdio MCP.</p>
+      <p data-zh="零 Node / Python 运行时依赖。同一个 Go 静态二进制同时提供 HTTP 网关、四标签控制台与 JSON-RPC 2.0 MCP。">Zero Node or Python runtime required. The exact same binary serves HTTP, Web Dashboard, and JSON-RPC 2.0 stdio MCP.</p>
     </div>
     <div class="code-bar">
       <div class="tabs">
@@ -643,7 +657,7 @@
         <button class="ctab" onclick="showTab('mcp', this)">10-Tool MCP</button>
         <button class="ctab" onclick="showTab('sdk', this)">TS / Python SDK</button>
       </div>
-      <button class="btn btn-sm" id="copy-btn" onclick="copySnippet()">Copy</button>
+      <button class="btn btn-sm" id="copy-btn" onclick="copySnippet()" data-zh="复制">Copy</button>
     </div>
     <div id="code-view">
       <h3>OpenAI Drop-In</h3>
@@ -658,7 +672,7 @@ const openai = new OpenAI({
 });
 
 const res = await openai.images.generate({
-  model: "gpt-image-1", // or "dall-e-3", "fal-flux-pro", "wan-image-2.5", "mock-image"
+  model: "gpt-image-2", // or "seedream-5.5", "nano-banana-3", "fal-flux-2-pro", "gpt-image-1"
   prompt: "Minimalist brushed titanium espresso machine",
   size: "1792x1024",
   n: 2,
@@ -676,19 +690,15 @@ brew install xixihhhh/tap/muxgate
 # Scoop (Windows)
 scoop bucket add xixihhhh https://github.com/xixihhhh/scoop-bucket &amp;&amp; scoop install xixihhhh/muxgate
 
-# Or Go install (Go 1.24+) &amp; launch zero-key dry-run 4-Tab Broadcast Console (http://127.0.0.1:8787)
-go install github.com/xixihhhh/muxgate/cmd/muxgate@v0.6.0
-muxgate serve --mode dry-run
-
-# Pre-flight cross-provider price estimate
-muxgate estimate --model seedance-2.5 --duration 5 --resolution 1080p --audio --compare
-
-# Upload content-addressed reference asset (asset_&lt;sha256&gt;) &amp; inspect OpenAPI 3.1
-curl -s -X POST http://127.0.0.1:8787/v1/assets/upload -F "file=@hero.png"
-curl -s http://127.0.0.1:8787/openapi.yaml | head -n 12</pre>
+# Or Go install (Go 1.24+) &amp; inspect 2026-12-31 catalog + deprecation warnings
+go install github.com/xixihhhh/muxgate/cmd/muxgate@v0.7.0
+muxgate catalog
+muxgate estimate --model muse-video-2 --duration 5 --resolution 720p --audio --compare
+muxgate estimate --model sora-2
+muxgate serve --mode dry-run</pre>
       <h3>Batch Manifest</h3>
       <pre id="snippet-batch"># Ingest a shot-manifest.json v1.0 directly with 4 bounded workers &amp; hard $8.00 cap
-curl -s -X POST "http://127.0.0.1:8787/v1/media/batches/from-manifest?model=seedance-2.5&amp;concurrency=4&amp;max_cost_usd=8&amp;wait=true" \
+curl -s -X POST "http://127.0.0.1:8787/v1/media/batches/from-manifest?model=seedance-2.6&amp;concurrency=4&amp;max_cost_usd=8&amp;wait=true" \
   -H "Content-Type: application/json" \
   -H "X-MuxGate-Project: studio-tokyo" \
   --data-binary @shot-manifest.json
@@ -707,17 +717,17 @@ curl -s http://127.0.0.1:8787/v1/media/batches/&lt;batch_id&gt;/manifest &gt; re
 }
 
 // 10 Guarded Tools:
-// estimate_media_cost · list_media_models · generate_media (requires max_cost_usd!)
-// get_media_job · get_budget_status · search_cached_assets
-// submit_media_batch (requires max_cost_usd!) · get_batch_status
+// estimate_media_cost (with deprecation warnings) · list_media_models (active/legacy/deprecated)
+// generate_media (requires max_cost_usd!) · get_media_job · get_budget_status
+// search_cached_assets · submit_media_batch (requires max_cost_usd!) · get_batch_status
 // list_provider_telemetry · list_vault_assets</pre>
       <h3>TS / Python SDK</h3>
       <pre id="snippet-sdk">// Zero-dep TypeScript SDK (sdk/ts/muxgate.ts — standard Fetch + Web Crypto)
 import { MuxGateClient, verifyWebhookSignature } from "./sdk/ts/muxgate.ts";
 
 const mg = new MuxGateClient({ baseUrl: "http://127.0.0.1:8787", projectId: "studio-tokyo" });
-const ref = await mg.uploadAssetBytes(pngBytes, { filename: "hero.png", contentType: "image/png" });
-const batch = await mg.submitManifestBatch({ manifest, model: "seedance-2.5", concurrency: 4, max_cost_usd: 8, wait: true });
+const est = await mg.estimate({ model: "muse-video-2", duration_sec: 5, resolution: "720p", compare: true });
+const batch = await mg.submitManifestBatch({ manifest, model: "seedance-2.6", concurrency: 4, max_cost_usd: 8, wait: true });
 
 // Zero-dep Python 3.9+ SDK (sdk/python/muxgate.py — pure stdlib)
 # from sdk.python.muxgate import MuxGateClient, verify_webhook_signature
@@ -729,82 +739,127 @@ const batch = await mg.submitManifestBatch({ manifest, model: "seedance-2.5", co
   <section id="suite">
     <div class="sec-bar">
       <div>
-        <div class="sec-k">04 · Open AI Video Suite</div>
-        <h2>Built to power local-first creator toolchains.</h2>
+        <div class="sec-k" data-zh="04 · 开源 AI 视频套件">04 · Open AI Video Suite</div>
+        <h2 data-zh="专为本地优先创作者工具链打造。">Built to power local-first creator toolchains.</h2>
       </div>
-      <p>Use MuxGate standalone, or run it beneath the <a href="https://github.com/xixihhhh" style="text-decoration:underline">xixihhhh</a> open video stack.</p>
+      <p data-zh="既可独立部署，也能作为 xixihhhh 开源视频生产矩阵的统一底层媒体网关。">Use MuxGate standalone, or run it beneath the <a href="https://github.com/xixihhhh" style="text-decoration:underline">xixihhhh</a> open video stack.</p>
     </div>
     <div class="suite-3">
       <a class="suite-cell" href="https://github.com/xixihhhh/clipforge">
         <div class="suite-top"><span>ClipForge</span><span class="mono" style="color:var(--ink-3)">↗</span></div>
-        <p>AI e-commerce &amp; UGC short-video factory: product-locked video, kinetic overlays, variant matrix &amp; Jianying/CapCut drafts.</p>
+        <p data-zh="AI 电商与带货短视频工厂：商品主体锁定、动态字幕、批量变体矩阵与剪映/CapCut 草稿导出。">AI e-commerce &amp; UGC short-video factory: product-locked video, kinetic overlays, variant matrix &amp; Jianying/CapCut drafts.</p>
       </a>
       <a class="suite-cell" href="https://github.com/xixihhhh/hotclip">
         <div class="suite-top"><span>HotClip</span><span class="mono" style="color:var(--ink-3)">↗</span></div>
-        <p>Local-first open-source Opus Clip alternative with 10-signal highlight detection, 9:16 reframe &amp; FCPXML v1.10 export.</p>
+        <p data-zh="本地优先的开源 Opus Clip 替代方案：10 维高光检测、9:16 智能重构图与 FCPXML v1.10 导出。">Local-first open-source Opus Clip alternative with 10-signal highlight detection, 9:16 reframe &amp; FCPXML v1.10 export.</p>
       </a>
       <a class="suite-cell" href="https://github.com/xixihhhh/ai-short-drama-skill">
         <div class="suite-top"><span>Dramake</span><span class="mono" style="color:var(--ink-3)">↗</span></div>
-        <p>AI short-drama director skill for coding agents: dual-timescale storyboards, character bibles &amp; 4-gate anti-slop QA.</p>
+        <p data-zh="面向 Coding Agent 的 AI 短剧导演 Skill：双时间尺度分镜、角色设定圣经与四重质检门禁。">AI short-drama director skill for coding agents: dual-timescale storyboards, character bibles &amp; 4-gate anti-slop QA.</p>
       </a>
     </div>
   </section>
 
   <section id="faq">
-    <div class="sec-bar"><h2>Frequently asked questions</h2></div>
+    <div class="sec-bar"><h2 data-zh="常见问题">Frequently asked questions</h2></div>
     <div class="bento-4">
       <article class="bento-cell">
-        <h3>Do identical retries return 409?</h3>
-        <p>An identical request with the same Idempotency-Key in the same project reuses the job. Changing the prompt under that key returns 409 Conflict. The sandbox sends six different prompts under one key.</p>
+        <h3 data-zh="原样重试也会返回 409 吗？">Do identical retries return 409?</h3>
+        <p data-zh="同项目使用相同 Idempotency-Key 发送完全一致的参数会直接复用原任务；若同键修改了提示词或参数，则返回 409 Conflict。">An identical request with the same Idempotency-Key in the same project reuses the job. Changing the prompt under that key returns 409 Conflict. The sandbox sends six different prompts under one key.</p>
       </article>
       <article class="bento-cell">
-        <h3>What happens when I freeze the gateway?</h3>
-        <p>An administrator can pause all seven submission routes with POST /v1/admin/freeze. New generation requests return 503 service_frozen. The freeze survives a restart. Existing tasks remain queryable and completed assets stay downloadable.</p>
+        <h3 data-zh="紧急停单（Freeze）后会发生什么？">What happens when I freeze the gateway?</h3>
+        <p data-zh="管理员调用 POST /v1/admin/freeze 后，全部 7 类新生成入口返回 503 service_frozen 且跨重启保留；已有任务查询、视频下载、估价与账本导出不受影响。">An administrator can pause all seven submission routes with POST /v1/admin/freeze. New generation requests return 503 service_frozen. The freeze survives a restart. Existing tasks remain queryable and completed assets stay downloadable.</p>
       </article>
       <article class="bento-cell">
-        <h3>What does the budget guard count?</h3>
-        <p>The gateway checks committed spend, outstanding reservations and the new estimate against the project limit. Over-budget requests return 402 by default or 429 when configured. Export the committed ledger as CSV or JSON. Provider invoices determine actual charges.</p>
+        <h3 data-zh="预算守卫统计哪些金额？">What does the budget guard count?</h3>
+        <p data-zh="网关会在下单前汇总已结算支出、在途预留额与当前估价。超限默认返回 402（可配 429），并支持按项目导出 CSV / JSON 账本，实际账单以供应商为准。">The gateway checks committed spend, outstanding reservations and the new estimate against the project limit. Over-budget requests return 402 by default or 429 when configured. Export the committed ledger as CSV or JSON. Provider invoices determine actual charges.</p>
       </article>
       <article class="bento-cell">
-        <h3>Have the video adapters been tested against paid services?</h3>
-        <p>The Luma, Runway and Sora-compatible adapters use offline contract fixtures and recorded responses. The default host refuses new Sora orders. A compatible service must be configured separately. Verify paid availability and prices with your provider.</p>
+        <h3 data-zh="像 Sora 2 这类已停服模型如何处理？">How are retired models like Sora 2 handled?</h3>
+        <p data-zh="OpenAI 已于 2026-09-24 停服 Sora API。MuxGate 将 sora-2 / sora-2-pro 标注为 deprecated 并推荐 seedance-2.6 / muse-video-2 / magi-2，在 CLI、HTTP 与 MCP 估价中给出告警，同时保持历史账本与兼容端点可用。">OpenAI shut down the Sora API on 2026-09-24. MuxGate marks sora-2 and sora-2-pro as deprecated with migration guidance to seedance-2.6, muse-video-2 or magi-2 across CLI, HTTP and MCP while keeping historical ledgers and compatible endpoints working.</p>
       </article>
     </div>
   </section>
 
   <footer>
-    <span>MIT LICENSE · MUXGATE v0.6.0 · BUILT IN GO · OPENAPI 3.1</span>
+    <span>MIT LICENSE · MUXGATE v0.7.0 · CATALOG 2026-12-31 · BUILT IN GO · OPENAPI 3.1</span>
     <span><a href="https://github.com/xixihhhh/muxgate">github.com/xixihhhh/muxgate</a> · <a href="./openapi.yaml">openapi.yaml</a> · <a href="https://github.com/xixihhhh">xixihhhh</a></span>
   </footer>
 </div>
 
 <script>
+const labels = [...document.querySelectorAll('[data-zh]')].map(node => [node, node.textContent]);
+const params = new URLSearchParams(location.search);
+let zh = /^zh/i.test(params.get('lang') || '');
+const t = (en, cn) => zh ? cn : en;
+
+function applyLang() {
+  document.documentElement.lang = t('en', 'zh-CN');
+  document.title = t(
+    'MuxGate · AI video gateway with budget limits and emergency freeze',
+    'MuxGate · 带预算限额与紧急停单的本地 AI 视频网关'
+  );
+  for (const [node, en] of labels) node.textContent = t(en, node.dataset.zh);
+  const h1 = document.getElementById('hero-h1');
+  h1.innerHTML = zh
+    ? '统一管理 AI <span class="signal">视频</span>、图像与音频的本地网关。'
+    : 'One local gateway for AI <span class="signal">video</span>, image &amp; audio.';
+  const note = document.getElementById('adapter-note');
+  note.innerHTML = zh
+    ? '沙盘无需安装也不会向厂商下单。视频适配器通过 <a href="#faq">离线契约测试</a> 验证，付费可用性与账单请以供应商为准。'
+    : 'No install or provider calls in the sandbox. Video adapters use <a href="#faq">offline contract tests</a>. Check paid access and billing with your provider.';
+  const sandboxLink = document.getElementById('sandbox-cta');
+  sandboxLink.href = zh ? 'budget-sandbox.html?lang=zh' : 'budget-sandbox.html';
+  const langBtn = document.getElementById('lang-btn');
+  langBtn.textContent = zh ? 'EN' : '中文';
+  langBtn.lang = zh ? 'en' : 'zh-CN';
+  const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+  document.getElementById('theme-btn').textContent = isLight ? t('Dark', '深色') : t('Light', '浅色');
+  recalc();
+}
+
+function toggleLang() {
+  zh = !zh;
+  applyLang();
+  if (location.protocol !== 'file:') {
+    const u = new URL(location.href);
+    u.searchParams.set('lang', zh ? 'zh' : 'en');
+    history.replaceState(null, '', u.pathname + u.search + u.hash);
+  }
+}
+
 function toggleTheme() {
   const root = document.documentElement;
   const next = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
   root.setAttribute('data-theme', next);
-  document.getElementById('theme-btn').textContent = next === 'light' ? 'Dark' : 'Light';
+  document.getElementById('theme-btn').textContent = next === 'light' ? t('Dark', '深色') : t('Light', '浅色');
   try { localStorage.setItem('muxgate-theme', next); } catch (_) {}
 }
 (function initTheme() {
-  const params = new URLSearchParams(location.search);
   const forced = params.get('theme');
   const saved = forced || (function(){ try { return localStorage.getItem('muxgate-theme'); } catch(_) { return null; } })();
   if (saved === 'light' || saved === 'dark') {
     document.documentElement.setAttribute('data-theme', saved);
-    document.getElementById('theme-btn').textContent = saved === 'light' ? 'Dark' : 'Light';
   }
 })();
 
 const MODELS = {
-  'seedance-2.5': { name: 'Seedance 2.5', rate: 0.08, audio: 1.45, res: {'480p': 0.7, '720p': 1.0, '1080p': 1.5} },
-  'kling-3.0':    { name: 'Kling 3.0 Pro', rate: 0.11, audio: 1.35, res: {'480p': 0.85, '720p': 1.0, '1080p': 1.4} },
-  'wan-3.0':      { name: 'Wan 3.0 Plus', rate: 0.055, audio: 1.25, res: {'480p': 0.65, '720p': 1.0, '1080p': 1.45} },
-  'minimax-hailuo-2': { name: 'MiniMax Hailuo 02', rate: 0.065, audio: 1.0, res: {'480p': 0.8, '720p': 1.0, '1080p': 1.5} },
-  'veo-3.1':      { name: 'Google Veo 3.1', rate: 0.25, audio: 1.50, res: {'480p': 0.85, '720p': 1.0, '1080p': 1.35} }
+  'seedance-2.6': { name: 'Seedance 2.6', rate: 0.10, audio: 1.35, res: {'720p': 1.0, '1080p': 1.45, '4k': 2.4} },
+  'muse-video-2': { name: 'Muse Video 2 ($0.08/s)', rate: 0.08, audio: 1.00, res: {'720p': 1.0, '1080p': 1.4, '4k': 1.4} },
+  'magi-2.5':     { name: 'MAGI-2.5 (70 Refs)', rate: 0.14, audio: 1.20, res: {'720p': 0.85, '1080p': 1.0, '4k': 1.0} },
+  'magi-2':       { name: 'MAGI-2', rate: 0.09, audio: 1.20, res: {'720p': 1.0, '1080p': 1.35, '4k': 1.35} },
+  'wan-3.0':      { name: 'Wan 3.0 (wan3.0-video)', rate: 0.055, audio: 1.25, res: {'720p': 1.0, '1080p': 1.45, '4k': 1.45} },
+  'kling-4.5':    { name: 'Kling 4.5', rate: 0.14, audio: 1.25, res: {'720p': 1.0, '1080p': 1.35, '4k': 2.0} },
+  'minimax-h3':   { name: 'MiniMax H3', rate: 0.085, audio: 1.25, res: {'720p': 1.0, '1080p': 1.4, '4k': 1.4} },
+  'ltx-2':        { name: 'LTX-2 Fast', rate: 0.04, audio: 1.00, res: {'720p': 1.0, '1080p': 1.25, '4k': 2.0} },
+  'comfyui/ltx-2':{ name: 'ComfyUI LTX-2 (Local)', rate: 0.0, audio: 1.00, res: {'720p': 1.0, '1080p': 1.0, '4k': 1.0}, local: true },
+  'veo-3.1':      { name: 'Google Veo 3.1', rate: 0.25, audio: 1.50, res: {'720p': 1.0, '1080p': 1.35, '4k': 1.35} },
+  'sora-2':       { name: 'Sora 2 (Deprecated)', rate: 0.10, audio: 1.00, res: {'720p': 1.0, '1080p': 1.0, '4k': 1.0}, deprecated: true }
 };
 function clipCost(id, dur, res, audio) {
   const m = MODELS[id];
+  if (m.local && m.rate === 0) return 0;
   return m.rate * dur * (m.res[res] || 1) * (audio ? m.audio : 1);
 }
 function recalc() {
@@ -828,20 +883,32 @@ function recalc() {
   document.getElementById('r-raw').textContent = '$' + raw.toFixed(2);
   document.getElementById('r-net').textContent = '$' + net.toFixed(2);
   document.getElementById('r-saved').textContent = '$' + saved.toFixed(2);
-  document.getElementById('r-annual').textContent = '$' + (saved * 12).toFixed(2) + ' / yr';
+  document.getElementById('r-annual').textContent = '$' + (saved * 12).toFixed(2) + (zh ? ' / 年' : ' / yr');
 
-  const rows = Object.keys(MODELS).map(k => ({ id: k, name: MODELS[k].name, c: clipCost(k, dur, res, audio) }));
+  const depEl = document.getElementById('c-dep-note');
+  if (MODELS[model]?.deprecated) {
+    depEl.hidden = false;
+    depEl.textContent = t(
+      'DEPRECATED: OpenAI shut down Sora API on 2026-09-24; migrate to seedance-2.6, muse-video-2, or magi-2.',
+      '退役告警：OpenAI 已于 2026-09-24 停服 Sora API，推荐迁移至 seedance-2.6、muse-video-2 或 magi-2。'
+    );
+  } else {
+    depEl.hidden = true;
+    depEl.textContent = '';
+  }
+
+  const rows = Object.keys(MODELS).filter(k => !MODELS[k].deprecated || k === model)
+    .map(k => ({ id: k, name: MODELS[k].name, local: !!MODELS[k].local, c: clipCost(k, dur, res, audio) }));
   const maxC = Math.max(...rows.map(r => r.c), 0.01);
   document.getElementById('c-bars').innerHTML = rows.sort((a,b) => a.c - b.c).map(r => `
     <div>
       <div class="bar-meta">
         <span style="color:${r.id === model ? 'var(--ink)' : 'var(--ink-2)'};font-weight:${r.id === model ? 600 : 400}">${r.name}</span>
-        <span class="mono">$${r.c.toFixed(4)} / clip</span>
+        <span class="mono" style="color:${r.local ? 'var(--emerald)' : 'inherit'}">$${r.c.toFixed(4)} / ${zh ? '条' : 'clip'}</span>
       </div>
-      <div class="bar-track"><div class="bar-fill ${r.id === model ? 'active' : ''}" style="width:${Math.max(4, (r.c/maxC)*100)}%"></div></div>
+      <div class="bar-track"><div class="bar-fill ${r.id === model ? 'active' : (r.local ? 'free' : '')}" style="width:${Math.max(4, (r.c/maxC)*100)}%"></div></div>
     </div>`).join('');
 }
-
 
 let activeKey = 'openai';
 function showTab(k, btn) {
@@ -853,15 +920,15 @@ function showTab(k, btn) {
 function copySnippet() {
   navigator.clipboard?.writeText(document.getElementById('snippet-' + activeKey).textContent);
   const btn = document.getElementById('copy-btn');
-  btn.textContent = 'Copied';
-  setTimeout(() => { btn.textContent = 'Copy'; }, 1400);
+  btn.textContent = t('Copied', '已复制');
+  setTimeout(() => { btn.textContent = t('Copy', '复制'); }, 1400);
 }
 function copyInstall(btn) {
   navigator.clipboard?.writeText('brew install xixihhhh/tap/muxgate && muxgate serve --mode dry-run');
-  btn.textContent = 'Copied';
-  setTimeout(() => { btn.textContent = 'Copy'; }, 1400);
+  btn.textContent = t('Copied', '已复制');
+  setTimeout(() => { btn.textContent = t('Copy', '复制'); }, 1400);
 }
-recalc();
+applyLang();
 showTab('openai', document.querySelector('.ctab'));
 document.documentElement.classList.add('interactive');
 </script>

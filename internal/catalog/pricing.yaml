@@ -1,83 +1,267 @@
-# MuxGate Declarative Multimodal Model & Pricing Catalog
+# MuxGate Declarative Multimodal Model & Pricing Catalog (as of 2026-12-31)
 # Community PRs can add new models in ~15 lines!
-# Prices are conservative reference USD estimates (configurable via your own pricing.yaml override).
-version: "2026-12"
+# Prices are conservative reference USD estimates (override any rate in muxgate.yaml or custom pricing.yaml).
+version: "2026-12-31"
 currency: "USD"
-note: "Reference API pricing estimates in USD; override any rate in muxgate.yaml or custom pricing.yaml."
+note: "Reference API pricing estimates in USD (as of 2026-12-31); override any rate in muxgate.yaml or custom pricing.yaml."
 
 models:
-  # ==================== VIDEO MODELS ====================
-  # Video budget estimates. Sora entries target explicitly selected compatible endpoints.
-  - id: luma-ray-2
-    provider: luma
-    upstream_model: ray-2
-    display_name: "Luma Dream Machine Ray 2"
+  # ==================== 2026-12-31 FRONTLINE VIDEO MODELS ====================
+  - id: seedance-2.6
+    provider: seedance
+    upstream_model: doubao-seedance-2-6-261215
+    display_name: "Seedance 2.6 (Volcengine Ark)"
     modality: video
     unit: second
-    unit_price_usd: 0.20
+    unit_price_usd: 0.10
     default_duration_sec: 5
-    max_duration_sec: 9
-    resolution_multipliers: {540p: 0.75, 720p: 1, 1080p: 2, 4k: 4}
-    aliases: ["luma", "luma-dream-machine", "luma-ray2", "ray-2", "luma/ray-2"]
-    tags: ["video", "legacy"]
-  - id: luma-ray-flash-2
-    provider: luma
-    upstream_model: ray-flash-2
-    display_name: "Luma Dream Machine Ray Flash 2"
-    modality: video
-    unit: second
-    unit_price_usd: 0.08
-    default_duration_sec: 5
-    max_duration_sec: 9
-    resolution_multipliers: {540p: 0.75, 720p: 1, 1080p: 2, 4k: 4}
-    aliases: ["ray-flash-2", "luma/ray-flash-2"]
-    tags: ["video", "legacy"]
-  - id: runway-gen4.5
-    provider: runway
-    upstream_model: gen4.5
-    display_name: "Runway Gen-4.5"
-    modality: video
-    unit: second
-    unit_price_usd: 0.12
-    default_duration_sec: 5
-    max_duration_sec: 10
-    aliases: ["runway", "runway-gen4", "runway-gen-4", "runway/gen4.5", "gen4.5"]
-    tags: ["video"]
-  - id: runway-gen4-turbo
-    provider: runway
-    upstream_model: gen4_turbo
-    display_name: "Runway Gen-4 Turbo (first frame required)"
+    max_duration_sec: 30
+    supports_audio: true
+    audio_multiplier: 1.35
+    resolution_multipliers:
+      480p: 0.70
+      720p: 1.00
+      1080p: 1.45
+      4k: 2.40
+    status: active
+    as_of: "2026-12-31"
+    aliases: ["doubao-seedance-2.6", "bytedance/seedance-2.6", "seedance/2.6", "seedance"]
+    tags: ["video", "audio-native", "flagship", "4k"]
+
+  - id: seedance-2.6-flash
+    provider: seedance
+    upstream_model: doubao-seedance-2-6-flash-261215
+    display_name: "Seedance 2.6 Flash (Volcengine Ark)"
     modality: video
     unit: second
     unit_price_usd: 0.05
     default_duration_sec: 5
-    max_duration_sec: 10
-    aliases: ["gen4_turbo", "runway-gen-4-turbo", "runway/gen4_turbo"]
-    tags: ["video", "image-to-video"]
-  - id: sora-2
-    provider: openai
-    upstream_model: sora-2
-    display_name: "Sora 2 (legacy compatibility)"
-    modality: video
-    unit: second
-    unit_price_usd: 0.10
-    default_duration_sec: 4
-    max_duration_sec: 12
-    aliases: ["sora", "openai-sora", "openai-sora-2", "openai/sora-2"]
-    tags: ["video", "legacy", "compatible-endpoint"]
-  - id: sora-2-pro
-    provider: openai
-    upstream_model: sora-2-pro
-    display_name: "Sora 2 Pro (legacy compatibility)"
-    modality: video
-    unit: second
-    unit_price_usd: 0.30
-    default_duration_sec: 4
-    max_duration_sec: 12
-    resolution_multipliers: {720p: 1, 1080p: 1.67}
-    aliases: ["openai-sora-2-pro", "openai/sora-2-pro"]
-    tags: ["video", "legacy", "compatible-endpoint"]
+    max_duration_sec: 30
+    supports_audio: true
+    audio_multiplier: 1.30
+    resolution_multipliers:
+      480p: 0.70
+      720p: 1.00
+      1080p: 1.40
+    status: active
+    as_of: "2026-12-31"
+    aliases: ["doubao-seedance-2.6-flash", "bytedance/seedance-2.6-flash", "seedance/2.6-flash"]
+    tags: ["video", "audio-native", "fast"]
 
+  - id: muse-video-2
+    provider: fal
+    upstream_model: meta/muse-video-2/text-to-video
+    display_name: "Meta Muse Video 2 (720p 24fps Native Audio)"
+    modality: video
+    unit: second
+    unit_price_usd: 0.08
+    default_duration_sec: 5
+    max_duration_sec: 30
+    supports_audio: true
+    audio_multiplier: 1.00
+    resolution_multipliers:
+      720p: 1.00
+      1080p: 1.40
+    status: active
+    as_of: "2026-12-31"
+    aliases: ["meta/muse-video-2", "muse-2", "muse-video-2.0"]
+    tags: ["video", "audio-native", "cost-effective"]
+
+  - id: magi-2.5
+    provider: fal
+    upstream_model: sand-ai/magi-2.5/text-to-video
+    display_name: "Sand.ai MAGI-2.5 (1080p Native Audio, 70 Refs)"
+    modality: video
+    unit: second
+    unit_price_usd: 0.14
+    default_duration_sec: 5
+    max_duration_sec: 30
+    supports_audio: true
+    audio_multiplier: 1.20
+    resolution_multipliers:
+      720p: 0.85
+      1080p: 1.00
+    status: active
+    as_of: "2026-12-31"
+    aliases: ["sand-ai/magi-2.5", "fal/magi-2.5", "magi2.5"]
+    tags: ["video", "audio-native", "flagship", "multi-ref"]
+
+  - id: magi-2
+    provider: fal
+    upstream_model: sand-ai/magi-2/text-to-video
+    display_name: "Sand.ai MAGI-2 (1080p 25fps, 44.1kHz Audio)"
+    modality: video
+    unit: second
+    unit_price_usd: 0.09
+    default_duration_sec: 5
+    max_duration_sec: 30
+    supports_audio: true
+    audio_multiplier: 1.20
+    resolution_multipliers:
+      720p: 1.00
+      1080p: 1.35
+    status: active
+    as_of: "2026-12-31"
+    aliases: ["sand-ai/magi-2", "fal/magi-2", "magi2"]
+    tags: ["video", "audio-native", "cinematic"]
+
+  - id: wan-3.0
+    provider: wan
+    upstream_model: wan3.0-video
+    display_name: "Wan 3.0 Video (DashScope)"
+    modality: video
+    unit: second
+    unit_price_usd: 0.055
+    default_duration_sec: 5
+    max_duration_sec: 30
+    supports_audio: true
+    audio_multiplier: 1.25
+    resolution_multipliers:
+      480p: 0.65
+      720p: 1.00
+      1080p: 1.45
+    status: active
+    as_of: "2026-12-31"
+    aliases: ["wan", "wan3.0", "wan3.0-video", "wanx3.0", "wan/3.0"]
+    tags: ["video", "audio-native", "cost-effective"]
+
+  - id: wan-3.0-prime
+    provider: wan
+    upstream_model: wan3.0-video-prime
+    display_name: "Wan 3.0 Video Prime (DashScope)"
+    modality: video
+    unit: second
+    unit_price_usd: 0.09
+    default_duration_sec: 5
+    max_duration_sec: 30
+    supports_audio: true
+    audio_multiplier: 1.25
+    resolution_multipliers:
+      720p: 1.00
+      1080p: 1.40
+      4k: 2.20
+    status: active
+    as_of: "2026-12-31"
+    aliases: ["wan3.0-video-prime", "wan-3.0-pro", "wan/3.0-prime"]
+    tags: ["video", "audio-native", "flagship"]
+
+  - id: kling-4.5
+    provider: kling
+    upstream_model: kling-4.5-preview
+    display_name: "Kling 4.5 Preview"
+    modality: video
+    unit: second
+    unit_price_usd: 0.14
+    default_duration_sec: 10
+    max_duration_sec: 45
+    supports_audio: true
+    audio_multiplier: 1.25
+    resolution_multipliers:
+      720p: 1.00
+      1080p: 1.35
+      4k: 2.00
+    status: active
+    as_of: "2026-12-31"
+    aliases: ["kling-v4.5", "kling/4.5"]
+    tags: ["video", "audio-native", "long-form", "flagship"]
+
+  - id: minimax-h3
+    provider: minimax
+    upstream_model: MiniMax-H3
+    display_name: "MiniMax H3 (Hailuo 3)"
+    modality: video
+    unit: second
+    unit_price_usd: 0.085
+    default_duration_sec: 6
+    max_duration_sec: 15
+    supports_audio: true
+    audio_multiplier: 1.25
+    resolution_multipliers:
+      720p: 1.00
+      1080p: 1.40
+    status: active
+    as_of: "2026-12-31"
+    aliases: ["minimax/h3", "hailuo-3", "minimax-hailuo-3"]
+    tags: ["video", "audio-native", "character"]
+
+  - id: vidu-q3
+    provider: fal
+    upstream_model: fal-ai/vidu/q3/text-to-video
+    display_name: "Vidu Q3 (Fal.ai)"
+    modality: video
+    unit: second
+    unit_price_usd: 0.075
+    default_duration_sec: 5
+    max_duration_sec: 16
+    supports_audio: true
+    audio_multiplier: 1.20
+    resolution_multipliers:
+      720p: 1.00
+      1080p: 1.35
+    status: active
+    as_of: "2026-12-31"
+    aliases: ["fal/vidu-q3", "vidu/q3", "vidu"]
+    tags: ["video", "audio-native", "aggregator"]
+
+  - id: luma-ray-3
+    provider: luma
+    upstream_model: ray-3
+    display_name: "Luma Dream Machine Ray 3 (HDR Reasoning)"
+    modality: video
+    unit: second
+    unit_price_usd: 0.24
+    default_duration_sec: 5
+    max_duration_sec: 10
+    supports_audio: false
+    audio_multiplier: 1.0
+    resolution_multipliers:
+      540p: 0.75
+      720p: 1.00
+      1080p: 1.75
+      4k: 3.20
+    status: active
+    as_of: "2026-12-31"
+    aliases: ["ray-3", "luma/ray-3", "luma-ray3"]
+    tags: ["video", "hdr", "reasoning"]
+
+  - id: ltx-2
+    provider: fal
+    upstream_model: fal-ai/ltx-2/text-to-video/fast
+    display_name: "LTX-2 Fast (4K 50fps Audio+Video)"
+    modality: video
+    unit: second
+    unit_price_usd: 0.04
+    default_duration_sec: 5
+    max_duration_sec: 20
+    supports_audio: true
+    audio_multiplier: 1.0
+    resolution_multipliers:
+      720p: 1.00
+      1080p: 1.25
+      4k: 2.00
+    status: active
+    as_of: "2026-12-31"
+    aliases: ["fal/ltx-2", "ltx-2-fast", "lightricks/ltx-2"]
+    tags: ["video", "audio-native", "fast", "4k", "open-weights"]
+
+  - id: comfyui/ltx-2
+    provider: comfyui
+    upstream_model: ltx2_local_workflow
+    display_name: "ComfyUI Local LTX-2 (4K 50fps Native Audio)"
+    modality: video
+    unit: job
+    unit_price_usd: 0.0
+    default_duration_sec: 5
+    max_duration_sec: 20
+    supports_audio: true
+    audio_multiplier: 1.0
+    local: true
+    status: active
+    as_of: "2026-12-31"
+    aliases: ["local-ltx-2", "comfyui-ltx-2"]
+    tags: ["video", "local", "free", "audio-native", "open-weights"]
+
+  # ==================== ACTIVE PRIOR & COMPATIBLE VIDEO MODELS ====================
   - id: seedance-2.5
     provider: seedance
     upstream_model: doubao-seedance-2-5-260401
@@ -94,26 +278,10 @@ models:
       720p: 1.00
       1080p: 1.50
       2k: 2.00
-    aliases: ["seedance", "doubao-seedance-2.5", "seedance/2.5"]
+    status: active
+    as_of: "2026-12-31"
+    aliases: ["doubao-seedance-2.5", "seedance/2.5"]
     tags: ["video", "audio-native", "cinematic"]
-
-  - id: seedance-2.0
-    provider: seedance
-    upstream_model: doubao-seedance-2-0-251215
-    display_name: "Seedance 2.0 (Volcengine Ark)"
-    modality: video
-    unit: second
-    unit_price_usd: 0.06
-    default_duration_sec: 5
-    max_duration_sec: 10
-    supports_audio: true
-    audio_multiplier: 1.40
-    resolution_multipliers:
-      480p: 0.70
-      720p: 1.00
-      1080p: 1.40
-    aliases: ["doubao-seedance-2.0", "seedance/2.0"]
-    tags: ["video", "audio-native"]
 
   - id: kling-3.0
     provider: kling
@@ -129,78 +297,10 @@ models:
     resolution_multipliers:
       720p: 1.00
       1080p: 1.40
+    status: active
+    as_of: "2026-12-31"
     aliases: ["kling", "kling-v3", "kling/3.0"]
     tags: ["video", "motion-control", "commercial"]
-
-  - id: kling-2.6
-    provider: kling
-    upstream_model: kling-v2-6
-    display_name: "Kling 2.6"
-    modality: video
-    unit: second
-    unit_price_usd: 0.075
-    default_duration_sec: 5
-    max_duration_sec: 10
-    supports_audio: true
-    audio_multiplier: 1.30
-    resolution_multipliers:
-      720p: 1.00
-      1080p: 1.35
-    aliases: ["kling-v2.6", "kling/2.6"]
-    tags: ["video"]
-
-  - id: wan-3.0
-    provider: wan
-    upstream_model: wanx3.0-t2v-plus
-    display_name: "Wan 3.0 Plus (DashScope)"
-    modality: video
-    unit: second
-    unit_price_usd: 0.055
-    default_duration_sec: 5
-    max_duration_sec: 10
-    supports_audio: true
-    audio_multiplier: 1.25
-    resolution_multipliers:
-      480p: 0.65
-      720p: 1.00
-      1080p: 1.45
-    aliases: ["wan", "wanx3.0", "wan/3.0"]
-    tags: ["video", "cost-effective"]
-
-  - id: wan-2.6
-    provider: wan
-    upstream_model: wan2.6-t2v-turbo
-    display_name: "Wan 2.6 Turbo (DashScope)"
-    modality: video
-    unit: second
-    unit_price_usd: 0.035
-    default_duration_sec: 5
-    max_duration_sec: 10
-    supports_audio: false
-    audio_multiplier: 1.0
-    resolution_multipliers:
-      480p: 0.70
-      720p: 1.00
-      1080p: 1.35
-    aliases: ["wan2.6", "wan/2.6"]
-    tags: ["video", "fast"]
-
-  - id: minimax-hailuo-2
-    provider: minimax
-    upstream_model: MiniMax-Hailuo-02
-    display_name: "MiniMax Hailuo 02"
-    modality: video
-    unit: second
-    unit_price_usd: 0.065
-    default_duration_sec: 6
-    max_duration_sec: 10
-    supports_audio: false
-    audio_multiplier: 1.0
-    resolution_multipliers:
-      720p: 1.00
-      1080p: 1.50
-    aliases: ["hailuo", "minimax-video", "hailuo-02"]
-    tags: ["video", "character"]
 
   - id: veo-3.1
     provider: veo
@@ -216,8 +316,38 @@ models:
     resolution_multipliers:
       720p: 1.00
       1080p: 1.35
+    status: active
+    as_of: "2026-12-31"
     aliases: ["veo", "veo-3", "gemini/veo-3.1"]
     tags: ["video", "audio-native", "flagship"]
+
+  - id: runway-gen4.5
+    provider: runway
+    upstream_model: gen4.5
+    display_name: "Runway Gen-4.5"
+    modality: video
+    unit: second
+    unit_price_usd: 0.12
+    default_duration_sec: 5
+    max_duration_sec: 10
+    status: active
+    as_of: "2026-12-31"
+    aliases: ["runway", "runway-gen4", "runway-gen-4", "runway/gen4.5", "gen4.5"]
+    tags: ["video"]
+
+  - id: runway-gen4-turbo
+    provider: runway
+    upstream_model: gen4_turbo
+    display_name: "Runway Gen-4 Turbo (first frame required)"
+    modality: video
+    unit: second
+    unit_price_usd: 0.05
+    default_duration_sec: 5
+    max_duration_sec: 10
+    status: active
+    as_of: "2026-12-31"
+    aliases: ["gen4_turbo", "runway-gen-4-turbo", "runway/gen4_turbo"]
+    tags: ["video", "image-to-video"]
 
   - id: fal-kling-v3
     provider: fal
@@ -233,25 +363,9 @@ models:
     resolution_multipliers:
       720p: 1.00
       1080p: 1.40
+    status: active
+    as_of: "2026-12-31"
     aliases: ["fal/kling"]
-    tags: ["video", "aggregator"]
-
-  - id: replicate-wan-2.5
-    provider: replicate
-    upstream_model: wan-video/wan-2.5-t2v
-    display_name: "Replicate Wan 2.5"
-    modality: video
-    unit: second
-    unit_price_usd: 0.07
-    default_duration_sec: 5
-    max_duration_sec: 10
-    supports_audio: false
-    audio_multiplier: 1.0
-    resolution_multipliers:
-      480p: 0.75
-      720p: 1.00
-      1080p: 1.40
-    aliases: ["replicate/wan"]
     tags: ["video", "aggregator"]
 
   - id: comfyui/wan2.1
@@ -266,6 +380,8 @@ models:
     supports_audio: false
     audio_multiplier: 1.0
     local: true
+    status: active
+    as_of: "2026-12-31"
     aliases: ["comfyui", "local-video"]
     tags: ["video", "local", "free"]
 
@@ -284,10 +400,258 @@ models:
       720p: 1.00
       1080p: 1.50
     local: true
+    status: active
+    as_of: "2026-12-31"
     aliases: ["mock"]
     tags: ["video", "demo", "testing"]
 
+  # ==================== LEGACY & DEPRECATED VIDEO MODELS ====================
+  - id: luma-ray-2
+    provider: luma
+    upstream_model: ray-2
+    display_name: "Luma Dream Machine Ray 2"
+    modality: video
+    unit: second
+    unit_price_usd: 0.20
+    default_duration_sec: 5
+    max_duration_sec: 9
+    resolution_multipliers: {540p: 0.75, 720p: 1, 1080p: 2, 4k: 4}
+    status: legacy
+    replacement: luma-ray-3
+    as_of: "2026-12-31"
+    aliases: ["luma", "luma-dream-machine", "luma-ray2", "ray-2", "luma/ray-2"]
+    tags: ["video", "legacy"]
+
+  - id: luma-ray-flash-2
+    provider: luma
+    upstream_model: ray-flash-2
+    display_name: "Luma Dream Machine Ray Flash 2"
+    modality: video
+    unit: second
+    unit_price_usd: 0.08
+    default_duration_sec: 5
+    max_duration_sec: 9
+    resolution_multipliers: {540p: 0.75, 720p: 1, 1080p: 2, 4k: 4}
+    status: legacy
+    replacement: luma-ray-3
+    as_of: "2026-12-31"
+    aliases: ["ray-flash-2", "luma/ray-flash-2"]
+    tags: ["video", "legacy"]
+
+  - id: seedance-2.0
+    provider: seedance
+    upstream_model: doubao-seedance-2-0-251215
+    display_name: "Seedance 2.0 (Volcengine Ark)"
+    modality: video
+    unit: second
+    unit_price_usd: 0.06
+    default_duration_sec: 5
+    max_duration_sec: 10
+    supports_audio: true
+    audio_multiplier: 1.40
+    resolution_multipliers:
+      480p: 0.70
+      720p: 1.00
+      1080p: 1.40
+    status: legacy
+    replacement: seedance-2.6
+    as_of: "2026-12-31"
+    aliases: ["doubao-seedance-2.0", "seedance/2.0"]
+    tags: ["video", "audio-native", "legacy"]
+
+  - id: kling-2.6
+    provider: kling
+    upstream_model: kling-v2-6
+    display_name: "Kling 2.6"
+    modality: video
+    unit: second
+    unit_price_usd: 0.075
+    default_duration_sec: 5
+    max_duration_sec: 10
+    supports_audio: true
+    audio_multiplier: 1.30
+    resolution_multipliers:
+      720p: 1.00
+      1080p: 1.35
+    status: legacy
+    replacement: kling-4.5
+    as_of: "2026-12-31"
+    aliases: ["kling-v2.6", "kling/2.6"]
+    tags: ["video", "legacy"]
+
+  - id: wan-2.6
+    provider: wan
+    upstream_model: wan2.6-t2v-turbo
+    display_name: "Wan 2.6 Turbo (DashScope)"
+    modality: video
+    unit: second
+    unit_price_usd: 0.035
+    default_duration_sec: 5
+    max_duration_sec: 10
+    supports_audio: false
+    audio_multiplier: 1.0
+    resolution_multipliers:
+      480p: 0.70
+      720p: 1.00
+      1080p: 1.35
+    status: legacy
+    replacement: wan-3.0
+    as_of: "2026-12-31"
+    aliases: ["wan2.6", "wan/2.6"]
+    tags: ["video", "fast", "legacy"]
+
+  - id: minimax-hailuo-2
+    provider: minimax
+    upstream_model: MiniMax-Hailuo-02
+    display_name: "MiniMax Hailuo 02"
+    modality: video
+    unit: second
+    unit_price_usd: 0.065
+    default_duration_sec: 6
+    max_duration_sec: 10
+    supports_audio: false
+    audio_multiplier: 1.0
+    resolution_multipliers:
+      720p: 1.00
+      1080p: 1.50
+    status: legacy
+    replacement: minimax-h3
+    as_of: "2026-12-31"
+    aliases: ["hailuo", "minimax-video", "hailuo-02"]
+    tags: ["video", "character", "legacy"]
+
+  - id: replicate-wan-2.5
+    provider: replicate
+    upstream_model: wan-video/wan-2.5-t2v
+    display_name: "Replicate Wan 2.5"
+    modality: video
+    unit: second
+    unit_price_usd: 0.07
+    default_duration_sec: 5
+    max_duration_sec: 10
+    supports_audio: false
+    audio_multiplier: 1.0
+    resolution_multipliers:
+      480p: 0.75
+      720p: 1.00
+      1080p: 1.40
+    status: legacy
+    replacement: wan-3.0
+    as_of: "2026-12-31"
+    aliases: ["replicate/wan"]
+    tags: ["video", "aggregator", "legacy"]
+
+  # Sora entries remain in catalog for historical ledger lookups and explicitly configured compatible endpoints.
+  - id: sora-2
+    provider: openai
+    upstream_model: sora-2
+    display_name: "Sora 2 (retired 2026-09-24; compatible endpoint only)"
+    modality: video
+    unit: second
+    unit_price_usd: 0.10
+    default_duration_sec: 4
+    max_duration_sec: 12
+    status: deprecated
+    replacement: seedance-2.6
+    deprecation_note: "OpenAI shut down Sora API on 2026-09-24; migrate to seedance-2.6, muse-video-2, or magi-2."
+    as_of: "2026-12-31"
+    aliases: ["sora", "openai-sora", "openai-sora-2", "openai/sora-2"]
+    tags: ["video", "deprecated", "compatible-endpoint"]
+
+  - id: sora-2-pro
+    provider: openai
+    upstream_model: sora-2-pro
+    display_name: "Sora 2 Pro (retired 2026-09-24; compatible endpoint only)"
+    modality: video
+    unit: second
+    unit_price_usd: 0.30
+    default_duration_sec: 4
+    max_duration_sec: 12
+    resolution_multipliers: {720p: 1, 1080p: 1.67}
+    status: deprecated
+    replacement: seedance-2.6
+    deprecation_note: "OpenAI shut down Sora API on 2026-09-24; migrate to seedance-2.6, muse-video-2, or magi-2."
+    as_of: "2026-12-31"
+    aliases: ["openai-sora-2-pro", "openai/sora-2-pro"]
+    tags: ["video", "deprecated", "compatible-endpoint"]
+
   # ==================== IMAGE MODELS ====================
+  - id: gpt-image-2
+    provider: openai
+    upstream_model: gpt-image-2
+    display_name: "OpenAI GPT Image 2"
+    modality: image
+    unit: image
+    unit_price_usd: 0.05
+    resolution_multipliers:
+      512x512: 0.65
+      1024x1024: 1.00
+      1536x1024: 1.40
+      1024x1536: 1.40
+      1792x1024: 1.45
+      1024x1792: 1.45
+      1080p: 1.40
+      2k: 1.60
+    status: active
+    as_of: "2026-12-31"
+    aliases: ["openai/gpt-image-2"]
+    tags: ["image", "flagship"]
+
+  - id: seedream-5.5
+    provider: seedance
+    upstream_model: seedream-5-5
+    display_name: "Seedream 5.5 (Volcengine Ark)"
+    modality: image
+    unit: image
+    unit_price_usd: 0.03
+    resolution_multipliers:
+      512x512: 0.70
+      1024x1024: 1.00
+      1792x1024: 1.30
+      1024x1792: 1.30
+      2k: 1.40
+      4k: 2.00
+    status: active
+    as_of: "2026-12-31"
+    aliases: ["doubao-seedream-5.5", "bytedance/seedream-5.5", "seedream"]
+    tags: ["image", "flagship", "cost-effective"]
+
+  - id: nano-banana-3
+    provider: veo
+    upstream_model: gemini-nano-banana-3
+    display_name: "Google Nano Banana 3 (Gemini Image)"
+    modality: image
+    unit: image
+    unit_price_usd: 0.039
+    resolution_multipliers:
+      512x512: 0.75
+      1024x1024: 1.00
+      1792x1024: 1.35
+      1024x1792: 1.35
+      2k: 1.50
+    status: active
+    as_of: "2026-12-31"
+    aliases: ["gemini-nano-banana-3", "gemini/nano-banana-3", "nanobanana-3"]
+    tags: ["image", "flagship", "google"]
+
+  - id: fal-flux-2-pro
+    provider: fal
+    upstream_model: fal-ai/flux-2-pro
+    display_name: "Fal.ai FLUX.2 Pro"
+    modality: image
+    unit: image
+    unit_price_usd: 0.055
+    resolution_multipliers:
+      512x512: 0.75
+      1024x1024: 1.00
+      1792x1024: 1.35
+      1024x1792: 1.35
+      2k: 1.30
+    status: active
+    as_of: "2026-12-31"
+    aliases: ["flux-2-pro", "fal/flux-2-pro", "flux2-pro"]
+    tags: ["image", "photorealistic", "flagship"]
+
   - id: gpt-image-1
     provider: openai
     upstream_model: gpt-image-1
@@ -304,8 +668,11 @@ models:
       1792x1024: 1.50
       1024x1792: 1.50
       1080p: 1.45
+    status: legacy
+    replacement: gpt-image-2
+    as_of: "2026-12-31"
     aliases: ["openai/gpt-image-1", "dall-e-3", "dall-e-2", "gpt-image-1.5"]
-    tags: ["image", "flagship"]
+    tags: ["image", "legacy"]
 
   - id: fal-flux-pro
     provider: fal
@@ -320,8 +687,11 @@ models:
       1792x1024: 1.35
       1024x1792: 1.35
       2k: 1.25
+    status: legacy
+    replacement: fal-flux-2-pro
+    as_of: "2026-12-31"
     aliases: ["flux-pro", "fal/flux"]
-    tags: ["image", "photorealistic"]
+    tags: ["image", "photorealistic", "legacy"]
 
   - id: wan-image-2.5
     provider: wan
@@ -336,8 +706,11 @@ models:
       1792x1024: 1.25
       1024x1792: 1.25
       1080p: 1.20
+    status: legacy
+    replacement: seedream-5.5
+    as_of: "2026-12-31"
     aliases: ["wan-image"]
-    tags: ["image", "cost-effective"]
+    tags: ["image", "cost-effective", "legacy"]
 
   - id: comfyui/flux-dev
     provider: comfyui
@@ -347,6 +720,8 @@ models:
     unit: image
     unit_price_usd: 0.0
     local: true
+    status: active
+    as_of: "2026-12-31"
     aliases: ["local-image"]
     tags: ["image", "local", "free"]
 
@@ -363,6 +738,9 @@ models:
       1792x1024: 1.50
       1024x1792: 1.50
     local: true
+    status: active
+    as_of: "2026-12-31"
+    aliases: ["mock"]
     tags: ["image", "demo", "testing"]
 
   # ==================== AUDIO / TTS MODELS ====================
@@ -373,6 +751,8 @@ models:
     modality: audio
     unit: 1k_chars
     unit_price_usd: 0.015
+    status: active
+    as_of: "2026-12-31"
     aliases: ["tts-1", "gpt-4o-mini-tts", "kokoro-local"]
     tags: ["audio", "tts", "openai-compatible"]
 
@@ -383,6 +763,8 @@ models:
     modality: audio
     unit: 1k_chars
     unit_price_usd: 0.05
+    status: active
+    as_of: "2026-12-31"
     aliases: ["minimax-tts", "speech-02-hd"]
     tags: ["audio", "tts", "expressive"]
 
@@ -394,4 +776,7 @@ models:
     unit: 1k_chars
     unit_price_usd: 0.015
     local: true
+    status: active
+    as_of: "2026-12-31"
+    aliases: ["mock"]
     tags: ["audio", "demo", "testing"]

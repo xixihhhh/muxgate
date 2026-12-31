@@ -203,4 +203,50 @@ func TestMCPStdioJSONRPCIntegration(t *testing.T) {
 		!strings.Contains(vaultResp.Result.Content[0].Text, `"source": "upload"`) {
 		t.Fatalf("unexpected list_vault_assets output: %s", lines[12])
 	}
+
+	// Verify lifecycle metadata & 2026-12-31 models via MCP tools (sora-2 deprecation, muse-video-2, magi-2.5, wan3.0-video)
+	var out3 bytes.Buffer
+	lifecycleReqs := []string{
+		`{"jsonrpc":"2.0","id":16,"method":"tools/call","params":{"name":"estimate_media_cost","arguments":{"model":"sora-2","duration_sec":4,"compare":true}}}`,
+		`{"jsonrpc":"2.0","id":17,"method":"tools/call","params":{"name":"estimate_media_cost","arguments":{"model":"magi-2.5","duration_sec":5,"resolution":"1080p","audio":true}}}`,
+		`{"jsonrpc":"2.0","id":18,"method":"tools/call","params":{"name":"list_media_models","arguments":{"modality":"video","status":"deprecated"}}}`,
+		`{"jsonrpc":"2.0","id":19,"method":"tools/call","params":{"name":"list_media_models","arguments":{"modality":"video","status":"active"}}}`,
+	}
+	if err := srv.ServeStdio(context.Background(), strings.NewReader(strings.Join(lifecycleReqs, "\n")+"\n"), &out3); err != nil {
+		t.Fatalf("lifecycle ServeStdio error: %v", err)
+	}
+	lcLines := strings.Split(strings.TrimSpace(out3.String()), "\n")
+	if len(lcLines) != 4 {
+		t.Fatalf("expected 4 lifecycle responses, got %d", len(lcLines))
+	}
+	decodeText := func(line string) string {
+		var r struct {
+			Result struct {
+				Content []struct {
+					Text string `json:"text"`
+				} `json:"content"`
+				IsError bool `json:"isError"`
+			} `json:"result"`
+		}
+		if err := json.Unmarshal([]byte(line), &r); err != nil || r.Result.IsError || len(r.Result.Content) == 0 {
+			t.Fatalf("unexpected MCP response: %s", line)
+		}
+		return r.Result.Content[0].Text
+	}
+	soraText := decodeText(lcLines[0])
+	if !strings.Contains(soraText, `"status": "deprecated"`) || !strings.Contains(soraText, `2026-09-24`) || !strings.Contains(soraText, `seedance-2.6`) {
+		t.Fatalf("expected sora-2 deprecation warning in MCP estimate: %s", soraText)
+	}
+	magiText := decodeText(lcLines[1])
+	if !strings.Contains(magiText, `"model": "magi-2.5"`) || !strings.Contains(magiText, `"status": "active"`) {
+		t.Fatalf("expected magi-2.5 estimate in MCP: %s", magiText)
+	}
+	depListText := decodeText(lcLines[2])
+	if !strings.Contains(depListText, `"sora-2"`) || !strings.Contains(depListText, `"deprecated"`) {
+		t.Fatalf("expected deprecated filter in list_media_models: %s", depListText)
+	}
+	actListText := decodeText(lcLines[3])
+	if !strings.Contains(actListText, `"wan3.0-video"`) || !strings.Contains(actListText, `"muse-video-2"`) || !strings.Contains(actListText, `"magi-2.5"`) {
+		t.Fatalf("expected 2026-12-31 active models in list_media_models: %s", actListText)
+	}
 }

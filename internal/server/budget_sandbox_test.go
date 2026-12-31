@@ -44,6 +44,20 @@ s.frozen = true;
 assert.equal(submit(s, "a", prompts[0]).status, 503);
 assert.equal(s.jobs.length, 1);
 capture();
+const muse = estimateCatalogClip("muse-video-2", 5, "720p", true);
+assert.equal(muse.estimated_usd, 0.4);
+assert.equal(muse.status, "active");
+const magi25 = estimateCatalogClip("magi-2.5", 5, "1080p", true);
+assert.equal(magi25.upstream_model, "sand-ai/magi-2.5/text-to-video");
+assert.equal(magi25.status, "active");
+const wan3 = estimateCatalogClip("wan-3.0", 5, "720p", false);
+assert.equal(wan3.upstream_model, "wan3.0-video");
+const localLtx = estimateCatalogClip("comfyui/ltx-2", 5, "1080p", true);
+assert.equal(localLtx.estimated_usd, 0);
+const sora = estimateCatalogClip("sora-2", 4, "720p", false);
+assert.equal(sora.status, "deprecated");
+assert.equal(sora.replacement, "seedance-2.6");
+assert.ok(sora.warning.includes("2026-09-24"));
 console.log(JSON.stringify({endpoints, snapshots}));`
 	cmd := exec.Command(node, "-")
 	cmd.Stdin = strings.NewReader(code + "\n" + probe)

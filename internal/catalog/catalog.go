@@ -15,7 +15,14 @@ import (
 //go:embed pricing.yaml
 var defaultPricingYAML []byte
 
-// ModelSpec defines declarative capabilities and pricing rules for one model.
+// Model lifecycle status values.
+const (
+	StatusActive     = "active"
+	StatusLegacy     = "legacy"
+	StatusDeprecated = "deprecated"
+)
+
+// ModelSpec defines declarative capabilities, pricing rules, and lifecycle metadata for one model.
 type ModelSpec struct {
 	ID                    string             `yaml:"id" json:"id"`
 	Provider              string             `yaml:"provider" json:"provider"`
@@ -30,8 +37,31 @@ type ModelSpec struct {
 	AudioMultiplier       float64            `yaml:"audio_multiplier,omitempty" json:"audio_multiplier,omitempty"`
 	ResolutionMultipliers map[string]float64 `yaml:"resolution_multipliers,omitempty" json:"resolution_multipliers,omitempty"`
 	Local                 bool               `yaml:"local,omitempty" json:"local,omitempty"`
+	Status                string             `yaml:"status,omitempty" json:"status,omitempty"`
+	Replacement           string             `yaml:"replacement,omitempty" json:"replacement,omitempty"`
+	DeprecationNote       string             `yaml:"deprecation_note,omitempty" json:"deprecation_note,omitempty"`
+	AsOf                  string             `yaml:"as_of,omitempty" json:"as_of,omitempty"`
 	Aliases               []string           `yaml:"aliases,omitempty" json:"aliases,omitempty"`
 	Tags                  []string           `yaml:"tags,omitempty" json:"tags,omitempty"`
+}
+
+// Warning returns a user-facing deprecation warning when the model is deprecated.
+func (m ModelSpec) Warning() string {
+	if strings.ToLower(strings.TrimSpace(m.Status)) != StatusDeprecated {
+		return ""
+	}
+	note := strings.TrimSpace(m.DeprecationNote)
+	repl := strings.TrimSpace(m.Replacement)
+	switch {
+	case note != "" && repl != "" && !strings.Contains(strings.ToLower(note), strings.ToLower(repl)):
+		return fmt.Sprintf("DEPRECATED (%s): %s Recommended replacement: %s.", m.ID, note, repl)
+	case note != "":
+		return fmt.Sprintf("DEPRECATED (%s): %s", m.ID, note)
+	case repl != "":
+		return fmt.Sprintf("DEPRECATED (%s): model is deprecated; migrate to %s.", m.ID, repl)
+	default:
+		return fmt.Sprintf("DEPRECATED (%s): model is deprecated.", m.ID)
+	}
 }
 
 // FileSchema represents the YAML schema of pricing.yaml / providers.yaml.
@@ -117,6 +147,13 @@ func (c *Catalog) Upsert(m ModelSpec) {
 	if m.AudioMultiplier <= 0 {
 		m.AudioMultiplier = 1.0
 	}
+	m.Status = strings.ToLower(strings.TrimSpace(m.Status))
+	if m.Status == "" {
+		m.Status = StatusActive
+	}
+	if strings.TrimSpace(m.AsOf) == "" && strings.TrimSpace(c.Version) != "" {
+		m.AsOf = strings.TrimSpace(c.Version)
+	}
 	if _, exists := c.byID[key]; exists {
 		for i := range c.models {
 			if strings.ToLower(c.models[i].ID) == key {
@@ -170,9 +207,13 @@ func (c *Catalog) Estimate(req media.EstimateRequest, isConfigured func(provider
 	}
 	primary := c.estimateModel(spec, req, isConfigured)
 	resp := &media.EstimateResponse{
-		Primary:     primary,
-		Currency:    c.Currency,
-		PricingNote: c.Note,
+		Primary:         primary,
+		Currency:        c.Currency,
+		PricingNote:     c.Note,
+		Status:          spec.Status,
+		Replacement:     spec.Replacement,
+		DeprecationNote: spec.DeprecationNote,
+		Warning:         spec.Warning(),
 	}
 	if req.Compare {
 		peers := c.List(spec.Modality)
@@ -263,17 +304,21 @@ func (c *Catalog) estimateModel(spec ModelSpec, req media.EstimateRequest, isCon
 	}
 
 	return media.EstimateItem{
-		Model:        spec.ID,
-		Provider:     spec.Provider,
-		DisplayName:  spec.DisplayName,
-		Modality:     spec.Modality,
-		EstimatedUSD: roundUSD(total),
-		UnitPriceUSD: spec.UnitPriceUSD,
-		Unit:         spec.Unit,
-		Multiplier:   roundUSD(totalMult),
-		Breakdown:    breakdown,
-		Configured:   configured,
-		Local:        spec.Local,
+		Model:           spec.ID,
+		Provider:        spec.Provider,
+		DisplayName:     spec.DisplayName,
+		Modality:        spec.Modality,
+		EstimatedUSD:    roundUSD(total),
+		UnitPriceUSD:    spec.UnitPriceUSD,
+		Unit:            spec.Unit,
+		Multiplier:      roundUSD(totalMult),
+		Breakdown:       breakdown,
+		Configured:      configured,
+		Local:           spec.Local,
+		Status:          spec.Status,
+		Replacement:     spec.Replacement,
+		DeprecationNote: spec.DeprecationNote,
+		AsOf:            spec.AsOf,
 	}
 }
 

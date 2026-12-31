@@ -161,25 +161,33 @@ type EstimateRequest struct {
 
 // EstimateItem describes the cost breakdown for one model.
 type EstimateItem struct {
-	Model        string   `json:"model"`
-	Provider     string   `json:"provider"`
-	DisplayName  string   `json:"display_name"`
-	Modality     Modality `json:"modality"`
-	EstimatedUSD float64  `json:"estimated_usd"`
-	UnitPriceUSD float64  `json:"unit_price_usd"`
-	Unit         string   `json:"unit"`
-	Multiplier   float64  `json:"multiplier"`
-	Breakdown    string   `json:"breakdown"`
-	Configured   bool     `json:"configured"`
-	Local        bool     `json:"local"`
+	Model           string   `json:"model"`
+	Provider        string   `json:"provider"`
+	DisplayName     string   `json:"display_name"`
+	Modality        Modality `json:"modality"`
+	EstimatedUSD    float64  `json:"estimated_usd"`
+	UnitPriceUSD    float64  `json:"unit_price_usd"`
+	Unit            string   `json:"unit"`
+	Multiplier      float64  `json:"multiplier"`
+	Breakdown       string   `json:"breakdown"`
+	Configured      bool     `json:"configured"`
+	Local           bool     `json:"local"`
+	Status          string   `json:"status,omitempty"`
+	Replacement     string   `json:"replacement,omitempty"`
+	DeprecationNote string   `json:"deprecation_note,omitempty"`
+	AsOf            string   `json:"as_of,omitempty"`
 }
 
 // EstimateResponse returns the primary estimate plus optional cross-provider comparisons.
 type EstimateResponse struct {
-	Primary     EstimateItem   `json:"primary"`
-	Comparisons []EstimateItem `json:"comparisons,omitempty"`
-	Currency    string         `json:"currency"`
-	PricingNote string         `json:"pricing_note,omitempty"`
+	Primary         EstimateItem   `json:"primary"`
+	Comparisons     []EstimateItem `json:"comparisons,omitempty"`
+	Currency        string         `json:"currency"`
+	PricingNote     string         `json:"pricing_note,omitempty"`
+	Status          string         `json:"status,omitempty"`
+	Replacement     string         `json:"replacement,omitempty"`
+	DeprecationNote string         `json:"deprecation_note,omitempty"`
+	Warning         string         `json:"warning,omitempty"`
 }
 
 // BudgetStatus reports live spend, savings, and remaining caps.

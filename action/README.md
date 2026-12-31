@@ -9,7 +9,7 @@ steps:
   - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
     with:
       persist-credentials: false
-  - uses: xixihhhh/muxgate@v0.6.0
+  - uses: xixihhhh/muxgate@v0.7.0
     with:
       input: audit/ledger.json
       max-usd: '50.00'

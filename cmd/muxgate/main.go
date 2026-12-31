@@ -44,6 +44,8 @@ func main() {
 		err = cmdServe(args)
 	case "mcp":
 		err = cmdMCP(args)
+	case "catalog":
+		err = cmdCatalog(args)
 	case "estimate":
 		err = cmdEstimate(args)
 	case "submit":
@@ -76,6 +78,7 @@ Usage:
 Commands:
   serve       Start HTTP gateway API + embedded 4-Tab Web Dashboard + SSE
   mcp         Start native JSON-RPC 2.0 stdio MCP server (10 guarded tools)
+  catalog     List built-in multimodal models, upstream IDs, pricing & lifecycle status
   estimate    Pre-flight USD cost estimation & cross-provider comparison
   submit      Submit a media job, wait for completion, and optionally save asset
   budget      Inspect daily/monthly spend, remaining caps, and cache savings
@@ -190,12 +193,65 @@ func cmdMCP(args []string) error {
 	return mcp.NewServer(eng).ServeStdio(ctx, os.Stdin, os.Stdout)
 }
 
+func cmdCatalog(args []string) error {
+	fs := flag.NewFlagSet("catalog", flag.ExitOnError)
+	cfgPath := fs.String("config", "", "Path to muxgate.yaml")
+	modality := fs.String("modality", "", "Optional modality filter: video | image | audio")
+	status := fs.String("status", "", "Optional lifecycle filter: active | legacy | deprecated")
+	asJSON := fs.Bool("json", false, "Output JSON")
+	_ = fs.Parse(args)
+
+	cfg, err := config.Load(*cfgPath)
+	if err != nil {
+		return err
+	}
+	cat, err := catalog.LoadWithOverride(cfg.Pricing.File)
+	if err != nil {
+		return err
+	}
+	specs := cat.List(media.Modality(strings.ToLower(strings.TrimSpace(*modality))))
+	stFilter := strings.ToLower(strings.TrimSpace(*status))
+	filtered := make([]catalog.ModelSpec, 0, len(specs))
+	for _, sp := range specs {
+		if stFilter != "" && strings.ToLower(sp.Status) != stFilter {
+			continue
+		}
+		filtered = append(filtered, sp)
+	}
+	if *asJSON {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		return enc.Encode(map[string]any{
+			"version":  cat.Version,
+			"currency": cat.Currency,
+			"note":     cat.Note,
+			"total":    len(filtered),
+			"models":   filtered,
+		})
+	}
+	fmt.Printf("MuxGate Catalog %s (%d models, %s)\n", cat.Version, len(filtered), cat.Currency)
+	fmt.Printf("%-20s %-10s %-34s %-7s %-14s %-11s %s\n", "MODEL", "PROVIDER", "UPSTREAM_MODEL", "TYPE", "REF_PRICE", "STATUS", "REPLACEMENT")
+	for _, sp := range filtered {
+		price := fmt.Sprintf("$%.4f/%s", sp.UnitPriceUSD, sp.Unit)
+		if sp.Local && sp.UnitPriceUSD == 0 {
+			price = "$0.00 (local)"
+		}
+		repl := sp.Replacement
+		if repl == "" {
+			repl = "-"
+		}
+		fmt.Printf("%-20s %-10s %-34s %-7s %-14s %-11s %s\n",
+			sp.ID, sp.Provider, sp.UpstreamModel, sp.Modality, price, sp.Status, repl)
+	}
+	return nil
+}
+
 func cmdEstimate(args []string) error {
 	fs := flag.NewFlagSet("estimate", flag.ExitOnError)
 	cfgPath := fs.String("config", "", "Path to muxgate.yaml")
-	model := fs.String("model", "seedance-2.5", "Model ID or alias")
+	model := fs.String("model", "seedance-2.6", "Model ID or alias")
 	duration := fs.Float64("duration", 5, "Duration in seconds (video)")
-	resolution := fs.String("resolution", "1080p", "Target resolution (e.g. 720p, 1080p, 1024x1024)")
+	resolution := fs.String("resolution", "1080p", "Target resolution (e.g. 720p, 1080p, 4k, 1024x1024)")
 	audio := fs.Bool("audio", false, "Include synchronized audio multiplier")
 	prompt := fs.String("prompt", "", "Prompt text (used for audio/TTS character pricing)")
 	count := fs.Int("count", 1, "Number of outputs")
@@ -228,13 +284,27 @@ func cmdEstimate(args []string) error {
 	p := resp.Primary
 	fmt.Printf("Model:      %s (%s)\n", p.Model, p.DisplayName)
 	fmt.Printf("Provider:   %s\n", p.Provider)
+	fmt.Printf("Status:     %s\n", p.Status)
+	if resp.Replacement != "" {
+		fmt.Printf("Replace:    %s\n", resp.Replacement)
+	}
+	if resp.Warning != "" {
+		fmt.Printf("Warning:    %s\n", resp.Warning)
+	}
 	fmt.Printf("Estimate:   $%.4f USD  (%s)\n", p.EstimatedUSD, p.Breakdown)
 	if len(resp.Comparisons) > 0 {
 		fmt.Println("\nCross-provider comparison:")
 		for _, c := range resp.Comparisons {
-			tag := ""
+			tags := make([]string, 0, 2)
 			if c.Local {
-				tag = " [local]"
+				tags = append(tags, "local")
+			}
+			if c.Status == catalog.StatusLegacy || c.Status == catalog.StatusDeprecated {
+				tags = append(tags, c.Status)
+			}
+			tag := ""
+			if len(tags) > 0 {
+				tag = " [" + strings.Join(tags, ", ") + "]"
 			}
 			fmt.Printf("  %-20s %-10s $%.4f  (%s)%s\n", c.Model, c.Provider, c.EstimatedUSD, c.Breakdown, tag)
 		}

@@ -4,6 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>muxgate — Broadcast Media Routing Console</title>
+<link rel="icon" href="data:,">
 <style>
   :root {
     --bg: #09090B;
@@ -642,7 +643,7 @@
           <circle cx="19.5" cy="12" r="2.5" fill="#F97316"/>
         </svg>
         <span>muxgate</span>
-        <span id="version-badge" class="brand-ver">0.6.0</span>
+        <span id="version-badge" class="brand-ver">0.7.0</span>
       </div>
       <span class="v-sep"></span>
       <span class="mode-led"><span id="mode-dot" class="led led-off"></span><span id="mode-text">—</span></span>
@@ -815,11 +816,22 @@
             <div class="field">
               <label>Default Model</label>
               <select id="b-model">
+                <option value="seedance-2.6">seedance-2.6</option>
+                <option value="muse-video-2">muse-video-2 ($0.08/s)</option>
+                <option value="magi-2.5">magi-2.5 (1080p audio)</option>
+                <option value="magi-2">magi-2</option>
+                <option value="wan-3.0">wan-3.0 (wan3.0-video)</option>
+                <option value="wan-3.0-prime">wan-3.0-prime</option>
+                <option value="kling-4.5">kling-4.5</option>
+                <option value="minimax-h3">minimax-h3</option>
+                <option value="vidu-q3">vidu-q3</option>
+                <option value="luma-ray-3">luma-ray-3</option>
+                <option value="ltx-2">ltx-2 (4K 50fps)</option>
+                <option value="comfyui/ltx-2">comfyui/ltx-2 ($0.00 local)</option>
                 <option value="seedance-2.5">seedance-2.5</option>
                 <option value="kling-3.0">kling-3.0</option>
-                <option value="wan-3.0">wan-3.0</option>
                 <option value="veo-3.1">veo-3.1</option>
-                <option value="comfyui/wan2.1">comfyui/wan2.1</option>
+                <option value="comfyui/wan2.1">comfyui/wan2.1 ($0.00 local)</option>
               </select>
             </div>
             <div class="field">
@@ -1026,6 +1038,7 @@
         <div class="cell-hdr" style="margin-bottom:4px"><span>Pre-Flight Estimate</span><span id="est-provider">—</span></div>
         <div class="est-num" id="est-price">—</div>
         <div class="sub-line" id="est-breakdown" style="margin-bottom:10px">Calculating...</div>
+        <div id="est-warning" class="sub-line" style="display:none;margin-bottom:10px;padding:8px 10px;border:1px solid rgba(239,68,68,0.45);border-radius:4px;background:rgba(239,68,68,0.08);color:#FCA5A5"></div>
         <div id="est-comparisons"></div>
       </div>
 
@@ -1434,7 +1447,7 @@ async function refreshAll() {
     if (![budget.daily_spent_usd, budget.reserved_usd, budget.daily_limit_usd, budget.daily_remaining_usd].every(Number.isFinite)) throw new Error('Budget unavailable');
     if (!session.changing) showIntake(caps.frozen);
     gatewayMode = health.mode;
-    document.getElementById('version-badge').textContent = health.version || '0.6.0';
+    document.getElementById('version-badge').textContent = health.version || '0.7.0';
     document.getElementById('mode-text').textContent = gatewayMode.toUpperCase();
     document.getElementById('mode-dot').className = 'led ' + (gatewayMode === 'live' ? 'led-emerald' : 'led-signal');
 
@@ -1951,7 +1964,10 @@ function syncModelsByModality() {
   const mod = document.getElementById('f-modality').value;
   const sel = document.getElementById('f-model');
   const filtered = allModels.filter(m => m.modality === mod);
-  sel.innerHTML = filtered.map(m => `<option value="${esc(m.id)}">${esc(m.id)} — ${esc(m.display_name)}</option>`).join('');
+  sel.innerHTML = filtered.map(m => {
+    const tag = m.status && m.status !== 'active' ? ` [${m.status.toUpperCase()}]` : '';
+    return `<option value="${esc(m.id)}">${esc(m.id)}${tag} — ${esc(m.display_name)}</option>`;
+  }).join('');
   runEstimate();
 }
 
@@ -1971,10 +1987,24 @@ async function runEstimate() {
         compare: true
       })
     });
-    document.getElementById('est-provider').textContent = resp.primary.provider.toUpperCase();
+    const statusLabel = resp.status && resp.status !== 'active' ? ` · ${resp.status.toUpperCase()}` : '';
+    document.getElementById('est-provider').textContent = resp.primary.provider.toUpperCase() + statusLabel;
     document.getElementById('est-price').textContent = fmtUSD(resp.primary.estimated_usd);
     document.getElementById('est-breakdown').textContent = resp.primary.breakdown;
-    const items = [resp.primary, ...(resp.comparisons || [])].slice(0, 5);
+    const warnEl = document.getElementById('est-warning');
+    if (warnEl) {
+      if (resp.warning) {
+        warnEl.style.display = 'block';
+        warnEl.textContent = resp.warning + (resp.replacement ? ` (Replacement: ${resp.replacement})` : '');
+      } else if (resp.status === 'legacy' && resp.replacement) {
+        warnEl.style.display = 'block';
+        warnEl.textContent = `Legacy model · Recommended replacement: ${resp.replacement}`;
+      } else {
+        warnEl.style.display = 'none';
+        warnEl.textContent = '';
+      }
+    }
+    const items = [resp.primary, ...(resp.comparisons || [])].slice(0, 6);
     const maxV = Math.max(...items.map(x => x.estimated_usd), 0.01);
     document.getElementById('est-comparisons').innerHTML = items.map(c =>
       `<div class="comp-row">

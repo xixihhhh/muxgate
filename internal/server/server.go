@@ -799,6 +799,7 @@ func (s *Server) handleServeAsset(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleModels(w http.ResponseWriter, r *http.Request) {
 	mod := media.Modality(strings.ToLower(r.URL.Query().Get("modality")))
+	statusFilter := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("status")))
 	specs := s.engine.Catalog().List(mod)
 	type modelObj struct {
 		ID                string             `json:"id"`
@@ -808,16 +809,25 @@ func (s *Server) handleModels(w http.ResponseWriter, r *http.Request) {
 		Modality          media.Modality     `json:"modality"`
 		Unit              string             `json:"unit"`
 		UnitPriceUSD      float64            `json:"unit_price_usd"`
+		DefaultDuration   float64            `json:"default_duration_sec,omitempty"`
+		MaxDuration       float64            `json:"max_duration_sec,omitempty"`
 		SupportsAudio     bool               `json:"supports_audio,omitempty"`
 		Local             bool               `json:"local,omitempty"`
 		Configured        bool               `json:"configured"`
 		InputReference    bool               `json:"input_reference"`
 		UpstreamModel     string             `json:"upstream_model"`
+		Status            string             `json:"status,omitempty"`
+		Replacement       string             `json:"replacement,omitempty"`
+		DeprecationNote   string             `json:"deprecation_note,omitempty"`
+		AsOf              string             `json:"as_of,omitempty"`
 		ResolutionPricing map[string]float64 `json:"resolution_multipliers,omitempty"`
 		Aliases           []string           `json:"aliases,omitempty"`
 	}
 	items := make([]modelObj, 0, len(specs))
 	for _, sp := range specs {
+		if statusFilter != "" && strings.ToLower(sp.Status) != statusFilter {
+			continue
+		}
 		items = append(items, modelObj{
 			ID:                sp.ID,
 			Object:            "model",
@@ -826,18 +836,25 @@ func (s *Server) handleModels(w http.ResponseWriter, r *http.Request) {
 			Modality:          sp.Modality,
 			Unit:              sp.Unit,
 			UnitPriceUSD:      sp.UnitPriceUSD,
+			DefaultDuration:   sp.DefaultDurationSec,
+			MaxDuration:       sp.MaxDurationSec,
 			SupportsAudio:     sp.SupportsAudio,
 			Local:             sp.Local,
 			Configured:        s.engine.ModelConfigured(sp.Provider, sp.Modality),
 			InputReference:    sp.Modality == media.ModalityVideo && engine.SupportsFirstFrame(sp.Provider),
 			UpstreamModel:     sp.UpstreamModel,
+			Status:            sp.Status,
+			Replacement:       sp.Replacement,
+			DeprecationNote:   sp.DeprecationNote,
+			AsOf:              sp.AsOf,
 			ResolutionPricing: sp.ResolutionMultipliers,
 			Aliases:           sp.Aliases,
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"object": "list",
-		"data":   items,
+		"object":          "list",
+		"catalog_version": s.engine.Catalog().Version,
+		"data":            items,
 	})
 }
 
