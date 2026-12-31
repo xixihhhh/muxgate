@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AI video budget &amp; freeze sandbox · MuxGate</title>
-<meta name="description" content="Send six offline video requests with one idempotency key, compare 2026-12-31 model rates (Seedance 2.6, Muse Video 2, MAGI-2.5/2, Wan 3.0, Kling 4.5, local LTX-2), check Sora 2 deprecation warnings, freeze submissions and download simulated MuxGate ledgers.">
+<meta name="description" content="Send six offline video requests with one idempotency key, compare 2026-12-31 model rates (HappyWan 45s, Seedance 2.6, Muse Video 2, MAGI-2.5/2, Wan 3.0, Kling 4.5, local LTX-2), check Sora 2 deprecation warnings, freeze submissions and download simulated MuxGate ledgers.">
 <link rel="canonical" href="https://xixihhhh.github.io/muxgate/budget-sandbox.html">
 <link rel="icon" href="data:,">
 <style>
@@ -301,14 +301,14 @@ footer p { max-width: 850px; font-size: .84rem; }
       <h2 id="models-heading" data-zh="2026-12-31 视频模型比价与退役告警">2026-12-31 Video Model Comparison &amp; Deprecation Check</h2>
       <code>POST /v1/media/estimate · catalog 2026-12-31</code>
     </div>
-    <p class="sub" data-zh="一键对比 Seedance 2.6、Muse Video 2（$0.08/s）、MAGI-2.5 / MAGI-2、Wan 3.0（wan3.0-video）、Kling 4.5 与 ComfyUI LTX-2 本地免费档，或点选 sora-2 触发停服告警。所有参考价均可在 pricing.yaml 中覆盖。">Compare Seedance 2.6, Muse Video 2 ($0.08/s), MAGI-2.5 / MAGI-2, Wan 3.0 (wan3.0-video), Kling 4.5, and the local $0.00 ComfyUI LTX-2 tier — or select sora-2 to inspect its deprecation warning. Every reference rate is overridable in pricing.yaml.</p>
+    <p class="sub" data-zh="一键对比阿里 HappyWan（Wan 4.0，45s / 70 参考）、HappyWan Prime、Seedance 2.6、Muse Video 2（$0.08/s）、MAGI-2.5 / MAGI-2、Wan 3.0（wan3.0-video）、Kling 4.5 与 ComfyUI LTX-2 本地免费档，或点选 sora-2 触发停服告警。所有参考价均可在 pricing.yaml 中覆盖。">Compare Alibaba HappyWan (Wan 4.0, 45s / 70 refs), HappyWan Prime, Seedance 2.6, Muse Video 2 ($0.08/s), MAGI-2.5 / MAGI-2, Wan 3.0 (wan3.0-video), Kling 4.5, and the local $0.00 ComfyUI LTX-2 tier — or select sora-2 to inspect its deprecation warning. Every reference rate is overridable in pricing.yaml.</p>
     <div class="preset-bar" id="model-presets" role="group" aria-label="Video model presets"></div>
     <div class="compare-grid">
       <div class="compare-controls">
         <div class="ctrl-row">
           <div class="ctrl-field">
             <label for="cmp-dur"><span data-zh="视频时长">Clip duration</span><output id="cmp-dur-val">5s</output></label>
-            <input id="cmp-dur" type="range" min="4" max="30" step="1" value="5">
+            <input id="cmp-dur" type="range" min="4" max="45" step="1" value="5">
           </div>
           <div class="ctrl-field">
             <label for="cmp-res" data-zh="目标分辨率">Resolution</label>
@@ -343,11 +343,11 @@ footer p { max-width: 850px; font-size: .84rem; }
   </section>
 </main>
 <footer class="row">
-  <p data-zh="MuxGate v0.7.0 使用离线契约测试验证上游请求和响应，内置 2026-12-31 目录与生命周期元数据。实付服务的可用性、价格和结果需单独核实。">MuxGate v0.7.0 checks adapter requests and responses with offline contract fixtures and ships the 2026-12-31 catalog with lifecycle metadata. Paid service availability, pricing and results require separate verification.</p>
+  <p data-zh="MuxGate v0.7.1 使用离线契约测试验证上游请求和响应，内置 2026-12-31 目录（44 模型，含 HappyWan 45s）与生命周期元数据。实付服务的可用性、价格和结果需单独核实。">MuxGate v0.7.1 checks adapter requests and responses with offline contract fixtures and ships the 2026-12-31 catalog (44 models including HappyWan 45s) with lifecycle metadata. Paid service availability, pricing and results require separate verification.</p>
   <a href="openapi.yaml">OpenAPI 3.1</a>
 </footer>
 <script id="protocol">
-// v0.7.0, one simulated project, 5 seconds of 720p seedance-2.5, no audio, cache bypass.
+// v0.7.1, one simulated project, 5 seconds of 720p seedance-2.5, no audio, cache bypass.
 // Integer cents keep the equality case at the daily limit exact.
 const price = 40;
 const endpoints = [
@@ -423,6 +423,18 @@ const catalogModels = [
     id: 'magi-2', provider: 'fal', upstream_model: 'sand-ai/magi-2/text-to-video',
     display_name: 'MAGI-2 (44.1kHz Audio)', unit: 'second', unit_price_usd: 0.09, max_duration_sec: 30,
     supports_audio: true, audio_multiplier: 1.20, resolution_multipliers: {'720p': 1.00, '1080p': 1.35},
+    status: 'active', local: false, as_of: '2026-12-31'
+  },
+  {
+    id: 'happywan', provider: 'wan', upstream_model: 'happywan',
+    display_name: 'Alibaba HappyWan (45s Native Audio, 70 Refs)', unit: 'second', unit_price_usd: 0.06, max_duration_sec: 45,
+    supports_audio: true, audio_multiplier: 1.25, resolution_multipliers: {'480p': 0.70, '720p': 1.00, '1080p': 1.45},
+    status: 'active', local: false, as_of: '2026-12-31'
+  },
+  {
+    id: 'happywan-prime', provider: 'wan', upstream_model: 'happywan-prime',
+    display_name: 'Alibaba HappyWan Prime (Fast 45s)', unit: 'second', unit_price_usd: 0.095, max_duration_sec: 45,
+    supports_audio: true, audio_multiplier: 1.25, resolution_multipliers: {'480p': 0.70, '720p': 1.00, '1080p': 1.45},
     status: 'active', local: false, as_of: '2026-12-31'
   },
   {
@@ -612,6 +624,8 @@ function drawModels() {
   el('cmp-dur-val').textContent = dur + 's';
 
   const presets = [
+    {id: 'happywan', en: 'HappyWan · 45s, 70 Refs', cn: 'HappyWan · 45s/70参考'},
+    {id: 'happywan-prime', en: 'HappyWan Prime · Fast 45s', cn: 'HappyWan Prime · 极速45s'},
     {id: 'seedance-2.6', en: 'Seedance 2.6', cn: 'Seedance 2.6'},
     {id: 'muse-video-2', en: 'Muse Video 2 · $0.08/s', cn: 'Muse Video 2 · $0.08/s'},
     {id: 'magi-2.5', en: 'MAGI-2.5 · 70 Refs', cn: 'MAGI-2.5 · 70参考'},

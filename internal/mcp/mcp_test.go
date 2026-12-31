@@ -211,13 +211,14 @@ func TestMCPStdioJSONRPCIntegration(t *testing.T) {
 		`{"jsonrpc":"2.0","id":17,"method":"tools/call","params":{"name":"estimate_media_cost","arguments":{"model":"magi-2.5","duration_sec":5,"resolution":"1080p","audio":true}}}`,
 		`{"jsonrpc":"2.0","id":18,"method":"tools/call","params":{"name":"list_media_models","arguments":{"modality":"video","status":"deprecated"}}}`,
 		`{"jsonrpc":"2.0","id":19,"method":"tools/call","params":{"name":"list_media_models","arguments":{"modality":"video","status":"active"}}}`,
+		`{"jsonrpc":"2.0","id":20,"method":"tools/call","params":{"name":"estimate_media_cost","arguments":{"model":"wan-4.0","duration_sec":45,"resolution":"1080p","audio":true}}}`,
 	}
 	if err := srv.ServeStdio(context.Background(), strings.NewReader(strings.Join(lifecycleReqs, "\n")+"\n"), &out3); err != nil {
 		t.Fatalf("lifecycle ServeStdio error: %v", err)
 	}
 	lcLines := strings.Split(strings.TrimSpace(out3.String()), "\n")
-	if len(lcLines) != 4 {
-		t.Fatalf("expected 4 lifecycle responses, got %d", len(lcLines))
+	if len(lcLines) != 5 {
+		t.Fatalf("expected 5 lifecycle responses, got %d", len(lcLines))
 	}
 	decodeText := func(line string) string {
 		var r struct {
@@ -246,7 +247,11 @@ func TestMCPStdioJSONRPCIntegration(t *testing.T) {
 		t.Fatalf("expected deprecated filter in list_media_models: %s", depListText)
 	}
 	actListText := decodeText(lcLines[3])
-	if !strings.Contains(actListText, `"wan3.0-video"`) || !strings.Contains(actListText, `"muse-video-2"`) || !strings.Contains(actListText, `"magi-2.5"`) {
-		t.Fatalf("expected 2026-12-31 active models in list_media_models: %s", actListText)
+	if !strings.Contains(actListText, `"wan3.0-video"`) || !strings.Contains(actListText, `"muse-video-2"`) || !strings.Contains(actListText, `"magi-2.5"`) || !strings.Contains(actListText, `"happywan"`) || !strings.Contains(actListText, `"happywan-prime"`) {
+		t.Fatalf("expected 2026-12-31 active models including happywan in list_media_models: %s", actListText)
+	}
+	hwText := decodeText(lcLines[4])
+	if !strings.Contains(hwText, `"model": "happywan"`) || !strings.Contains(hwText, `4.8938`) {
+		t.Fatalf("expected happywan 45s estimate in MCP: %s", hwText)
 	}
 }

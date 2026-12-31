@@ -89,6 +89,38 @@ models:
     as_of: "2026-12-31"
     aliases: ["sand-ai/magi-2", "fal/magi-2", "magi2"]
 
+  - id: happywan
+    provider: wan
+    upstream_model: happywan
+    display_name: "Alibaba HappyWan (45s Native Audio, 70 Refs)"
+    modality: video
+    unit: second
+    unit_price_usd: 0.06
+    default_duration_sec: 10
+    max_duration_sec: 45
+    supports_audio: true
+    audio_multiplier: 1.25
+    resolution_multipliers: {480p: 0.70, 720p: 1.00, 1080p: 1.45}
+    status: active
+    as_of: "2026-12-31"
+    aliases: ["alibaba/happywan", "alibaba/happy-wan/text-to-video", "wan-4.0", "wan4.0"]
+
+  - id: happywan-prime
+    provider: wan
+    upstream_model: happywan-prime
+    display_name: "Alibaba HappyWan Prime (Fast 45s)"
+    modality: video
+    unit: second
+    unit_price_usd: 0.095
+    default_duration_sec: 10
+    max_duration_sec: 45
+    supports_audio: true
+    audio_multiplier: 1.25
+    resolution_multipliers: {480p: 0.70, 720p: 1.00, 1080p: 1.45}
+    status: active
+    as_of: "2026-12-31"
+    aliases: ["alibaba/happywan-prime", "happywan-prime-us"]
+
   - id: wan-3.0
     provider: wan
     upstream_model: wan3.0-video

@@ -160,4 +160,16 @@ func TestHTTPEndpointsEndToEnd(t *testing.T) {
 	if museEst.Primary.EstimatedUSD != 0.4 || museEst.Status != "active" || museEst.Warning != "" {
 		t.Fatalf("unexpected muse-video-2 estimate: %+v", museEst)
 	}
+
+	// HappyWan 45s long-take estimate via alias wan-4.0
+	hwResp, err := http.Post(ts.URL+"/v1/media/estimate", "application/json", strings.NewReader(`{"model":"wan-4.0","duration_sec":45,"resolution":"1080p","audio":true,"compare":true}`))
+	if err != nil || hwResp.StatusCode != 200 {
+		t.Fatalf("estimate happywan failed: %v %d", err, hwResp.StatusCode)
+	}
+	var hwEst media.EstimateResponse
+	_ = json.NewDecoder(hwResp.Body).Decode(&hwEst)
+	hwResp.Body.Close()
+	if hwEst.Primary.Model != "happywan" || hwEst.Primary.EstimatedUSD != 4.8938 || hwEst.Status != "active" {
+		t.Fatalf("unexpected happywan 45s estimate: %+v", hwEst)
+	}
 }

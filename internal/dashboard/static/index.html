@@ -643,7 +643,7 @@
           <circle cx="19.5" cy="12" r="2.5" fill="#F97316"/>
         </svg>
         <span>muxgate</span>
-        <span id="version-badge" class="brand-ver">0.7.0</span>
+        <span id="version-badge" class="brand-ver">0.7.1</span>
       </div>
       <span class="v-sep"></span>
       <span class="mode-led"><span id="mode-dot" class="led led-off"></span><span id="mode-text">—</span></span>
@@ -816,6 +816,8 @@
             <div class="field">
               <label>Default Model</label>
               <select id="b-model">
+                <option value="happywan">happywan (Wan 4.0 · 45s, 70 refs)</option>
+                <option value="happywan-prime">happywan-prime (Fast 45s)</option>
                 <option value="seedance-2.6">seedance-2.6</option>
                 <option value="muse-video-2">muse-video-2 ($0.08/s)</option>
                 <option value="magi-2.5">magi-2.5 (1080p audio)</option>
@@ -997,7 +999,7 @@
       <div class="row-2">
         <div class="field">
           <label>Duration (sec)</label>
-          <input id="f-duration" type="number" min="1" max="30" value="5" oninput="runEstimate()" />
+          <input id="f-duration" type="number" min="1" max="45" value="5" oninput="runEstimate()" />
         </div>
         <div class="field">
           <label>Resolution</label>
@@ -1447,7 +1449,7 @@ async function refreshAll() {
     if (![budget.daily_spent_usd, budget.reserved_usd, budget.daily_limit_usd, budget.daily_remaining_usd].every(Number.isFinite)) throw new Error('Budget unavailable');
     if (!session.changing) showIntake(caps.frozen);
     gatewayMode = health.mode;
-    document.getElementById('version-badge').textContent = health.version || '0.7.0';
+    document.getElementById('version-badge').textContent = health.version || '0.7.1';
     document.getElementById('mode-text').textContent = gatewayMode.toUpperCase();
     document.getElementById('mode-dot').className = 'led ' + (gatewayMode === 'live' ? 'led-emerald' : 'led-signal');
 

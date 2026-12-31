@@ -18,7 +18,7 @@
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "MuxGate",
-  "softwareVersion": "0.7.0",
+  "softwareVersion": "0.7.1",
   "applicationCategory": "DeveloperApplication",
   "operatingSystem": "macOS, Linux, Windows",
   "offers": {
@@ -497,12 +497,12 @@
       <div class="hero-main">
         <div class="eyebrow"><span class="dot-sig"></span><span data-zh="单二进制 Go · MIT · 2026-12-31 模型目录 · 10 工具原生 MCP">Single Go Binary · MIT · 2026-12-31 Catalog · 10-Tool Native MCP</span></div>
         <h1 id="hero-h1">One local gateway for AI <span class="signal">video</span>, image &amp; audio.</h1>
-        <p class="hero-sub" data-zh="统一路由 Seedance 2.6、Muse Video 2、MAGI-2.5/2、Wan 3.0、Kling 4.5 与 ComfyUI LTX-2。内置项目硬预算、幂等重试复用、紧急停单与模型退役告警。">Route Seedance 2.6, Muse Video 2, MAGI-2.5/2, Wan 3.0, Kling 4.5 and ComfyUI LTX-2 through one local gateway. Enforce project budgets, reuse idempotent retries, pause submissions and flag deprecated models.</p>
+        <p class="hero-sub" data-zh="统一路由阿里 HappyWan（Wan 4.0，45s / 70 参考）、Seedance 2.6、Muse Video 2、MAGI-2.5/2、Wan 3.0、Kling 4.5 与 ComfyUI LTX-2。内置项目硬预算、幂等重试复用、紧急停单与模型退役告警。">Route Alibaba HappyWan (Wan 4.0, 45s / 70 refs), Seedance 2.6, Muse Video 2, MAGI-2.5/2, Wan 3.0, Kling 4.5 and ComfyUI LTX-2 through one local gateway. Enforce project budgets, reuse idempotent retries, pause submissions and flag deprecated models.</p>
         <div class="hero-actions">
           <a id="sandbox-cta" class="btn btn-solid sandbox-link" href="budget-sandbox.html" data-zh="体验 15 秒预算与比价沙盘">Try the 15s budget sandbox</a>
           <a class="btn" href="#quickstart" data-zh="快速开始">Quick start</a>
           <a class="btn" href="#calculator" data-zh="省钱计算器">Savings Calculator</a>
-          <a class="btn" href="https://github.com/xixihhhh/muxgate/releases/latest" data-zh="发布版本 v0.7.0">Releases v0.7.0</a>
+          <a class="btn" href="https://github.com/xixihhhh/muxgate/releases/latest" data-zh="发布版本 v0.7.1">Releases v0.7.1</a>
         </div>
         <div class="cmd-bar">
           <code><span class="prompt-sym">$</span>brew install xixihhhh/tap/muxgate &amp;&amp; muxgate serve --mode dry-run</code>
@@ -512,7 +512,7 @@
       </div>
 
       <aside class="hero-spec">
-        <div class="spec-hdr"><span data-zh="硬件规格">Hardware Spec</span><span>v0.7.0</span></div>
+        <div class="spec-hdr"><span data-zh="硬件规格">Hardware Spec</span><span>v0.7.1</span></div>
         <div class="spec-list">
           <div class="spec-row"><span class="spec-k" data-zh="静态二进制">Static Binary</span><span class="spec-v">CGO=0</span></div>
           <div class="spec-row"><span class="spec-k" data-zh="定价目录">Model Catalog</span><span class="spec-v">2026-12-31</span></div>
@@ -580,6 +580,8 @@
           <div class="field">
             <label data-zh="主视频模型">Primary Video Model</label>
             <select id="c-model" onchange="recalc()">
+              <option value="happywan">Alibaba HappyWan · 45s, 70 Refs ($0.06/s)</option>
+              <option value="happywan-prime">Alibaba HappyWan Prime · Fast 45s ($0.095/s)</option>
               <option value="seedance-2.6" selected>Seedance 2.6 ($0.10/s)</option>
               <option value="muse-video-2">Muse Video 2 ($0.08/s)</option>
               <option value="magi-2.5">MAGI-2.5 ($0.14/s · 70 Refs)</option>
@@ -603,7 +605,7 @@
           </div>
           <div class="field">
             <label><span data-zh="单条时长">Clip Duration</span><span class="mono" id="lbl-dur" style="color:var(--ink)">5s</span></label>
-            <input id="c-dur" type="range" min="4" max="30" value="5" oninput="recalc()" />
+            <input id="c-dur" type="range" min="4" max="45" value="5" oninput="recalc()" />
           </div>
           <div class="field">
             <label><span data-zh="月度任务量">Monthly Jobs</span><span class="mono" id="lbl-jobs" style="color:var(--ink)">600</span></label>
@@ -690,10 +692,10 @@ brew install xixihhhh/tap/muxgate
 # Scoop (Windows)
 scoop bucket add xixihhhh https://github.com/xixihhhh/scoop-bucket &amp;&amp; scoop install xixihhhh/muxgate
 
-# Or Go install (Go 1.24+) &amp; inspect 2026-12-31 catalog + deprecation warnings
-go install github.com/xixihhhh/muxgate/cmd/muxgate@v0.7.0
+# Or Go install (Go 1.24+) &amp; inspect 2026-12-31 catalog (44 models incl. HappyWan 45s)
+go install github.com/xixihhhh/muxgate/cmd/muxgate@v0.7.1
 muxgate catalog
-muxgate estimate --model muse-video-2 --duration 5 --resolution 720p --audio --compare
+muxgate estimate --model happywan --duration 45 --resolution 1080p --audio --compare
 muxgate estimate --model sora-2
 muxgate serve --mode dry-run</pre>
       <h3>Batch Manifest</h3>
@@ -783,7 +785,7 @@ const batch = await mg.submitManifestBatch({ manifest, model: "seedance-2.6", co
   </section>
 
   <footer>
-    <span>MIT LICENSE · MUXGATE v0.7.0 · CATALOG 2026-12-31 · BUILT IN GO · OPENAPI 3.1</span>
+    <span>MIT LICENSE · MUXGATE v0.7.1 · CATALOG 2026-12-31 (44 MODELS) · BUILT IN GO · OPENAPI 3.1</span>
     <span><a href="https://github.com/xixihhhh/muxgate">github.com/xixihhhh/muxgate</a> · <a href="./openapi.yaml">openapi.yaml</a> · <a href="https://github.com/xixihhhh">xixihhhh</a></span>
   </footer>
 </div>
@@ -845,6 +847,8 @@ function toggleTheme() {
 })();
 
 const MODELS = {
+  'happywan':     { name: 'HappyWan (Wan 4.0 · 45s)', rate: 0.06, audio: 1.25, res: {'720p': 1.0, '1080p': 1.45, '4k': 1.45} },
+  'happywan-prime':{ name: 'HappyWan Prime (Fast 45s)', rate: 0.095, audio: 1.25, res: {'720p': 1.0, '1080p': 1.45, '4k': 1.45} },
   'seedance-2.6': { name: 'Seedance 2.6', rate: 0.10, audio: 1.35, res: {'720p': 1.0, '1080p': 1.45, '4k': 2.4} },
   'muse-video-2': { name: 'Muse Video 2 ($0.08/s)', rate: 0.08, audio: 1.00, res: {'720p': 1.0, '1080p': 1.4, '4k': 1.4} },
   'magi-2.5':     { name: 'MAGI-2.5 (70 Refs)', rate: 0.14, audio: 1.20, res: {'720p': 0.85, '1080p': 1.0, '4k': 1.0} },

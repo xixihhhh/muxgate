@@ -51,7 +51,7 @@
 4. **开发与 CI 测试疯狂烧真钱**：没有离线 VCR 录播与零成本合成视频/图片/音频 `dry-run` 模式，跑一次端到端测试就烧掉几美元。
 5. **Agent 死循环与多项目失控账单**：自主 Coding Agent 一旦进入重试循环，十几分钟就能刷爆 API 额度。
 
-**MuxGate v0.7.0 用一个纯 Go 静态二进制（`CGO_ENABLED=0`，`<20MB` scratch Docker 镜像，零外部数据库，零 Node/Python 依赖）提供本地媒体网关，内置 `2026-12-31` 多模态定价目录与生命周期元数据（`active` / `legacy` / `deprecated`）。**
+**MuxGate v0.7.1 用一个纯 Go 静态二进制（`CGO_ENABLED=0`，`<20MB` scratch Docker 镜像，零外部数据库，零 Node/Python 依赖）提供本地媒体网关，内置 `2026-12-31` 多模态定价目录（44 模型，含阿里 HappyWan 45s 旗舰）与生命周期元数据（`active` / `legacy` / `deprecated`）。**
 
 <p align="center">
   <img src="./docs/assets/demo.gif" alt="MuxGate 四标签广电级控制台真实交互录屏：Jobs & Live SSE 缓存省钱、Batch & Manifest 批量渲染、Asset Vault 与 Telemetry/Webhooks" width="100%" />
@@ -88,13 +88,14 @@ curl -fsS -H "$auth" -X POST "$base/v1/admin/unfreeze"
 - **Export ledger** 支持项目、模型和 UTC 日期。项目密钥只看自己的记录。接口支持含首尾日的 `from`、`to`。受理时的估算支出需再与供应商账单核对。可用[离线 Action](action/README.md)检查导出的 JSON 是否超限。
 - **Prometheus** 在配置密钥后要求管理员鉴权。使用 `muxgate_cache_hit_ratio` 看命中率，`muxgate_usd_spent_total` 按项目、模型和供应商拆分，`muxgate_provider_latency_seconds` 提供 p50、p95、p99。预算拦截、排队、未结算预留额、停单和回调失败分别看 `muxgate_budget_rejections_total`、`muxgate_jobs_queued`、`muxgate_reserved_usd`、`muxgate_frozen` 和 `muxgate_webhook_failures_total`。详见 [OpenAPI](docs/openapi.yaml)。
 
-## v0.7.0 2026-12-31 模型目录与生命周期元数据
+## v0.7.1 2026-12-31 模型目录与生命周期元数据（44 模型）
 
-- **官方 Model ID 纠错**：`wan-3.0` 上游模型 ID 从历史猜测名修正为阿里百炼官方真实 ID **`wan3.0-video`**（最高 30 秒），同步新增 **`wan-3.0-prime`**（`wan3.0-video-prime`）。
-- **2026 年底一线视频与生图阵容**：新增 `seedance-2.6`、`seedance-2.6-flash`、`muse-video-2`（`$0.08/s` 原生音画）、`magi-2.5`（`sand-ai/magi-2.5/text-to-video`，1080p 原生音画 + 70 参考图）、`magi-2`、`kling-4.5`、`minimax-h3`、`vidu-q3`、`luma-ray-3`、`ltx-2`、本地免费档 `comfyui/ltx-2`（`$0.00`），以及生图主力 `gpt-image-2`、`seedream-5.5`、`nano-banana-3`、`fal-flux-2-pro`。所有参考价均可在 `pricing.yaml` 覆盖。
-- **退役与老代告警透出**：新增 `muxgate catalog` 命令，并在 `GET /v1/models`、`POST /v1/media/estimate`、`muxgate estimate` 与原生 MCP（`list_media_models`、`estimate_media_cost`）透出 `status`、`replacement`、`deprecation_note`、`as_of` 与 `warning`。估算 `sora-2` / `sora-2-pro` 时自动提示 OpenAI 已于 `2026-09-24` 停服并推荐替代模型，同时兼容历史账本与全部旧别名。完整说明见 [`docs/releases/v0.7.0.md`](./docs/releases/v0.7.0.md)。
+- **阿里 HappyWan（Wan 4.0）45s / 70 参考旗舰**：新增 **`happywan`**（通义万相 + HappyHorse 合并旗舰，最高 45 秒原生音画、70 参考，别名 `alibaba/happywan`、`alibaba/happy-wan/text-to-video`、`wan-4.0`、`wan4.0`，参考价 `$0.06/s` 可覆盖）与 **`happywan-prime`**（极速 45 秒档，别名 `alibaba/happywan-prime`、`happywan-prime-us`）。
+- **官方 Model ID 纠错**：`wan-3.0` 上游模型 ID 从历史猜测名修正为阿里百炼官方真实 ID **`wan3.0-video`**（最高 30 秒），同步包含 **`wan-3.0-prime`**（`wan3.0-video-prime`）。
+- **2026 年底一线视频与生图阵容**：内置 `seedance-2.6`、`seedance-2.6-flash`、`muse-video-2`（`$0.08/s` 原生音画）、`magi-2.5`（`sand-ai/magi-2.5/text-to-video`，1080p 原生音画 + 70 参考图）、`magi-2`、`kling-4.5`、`minimax-h3`、`vidu-q3`、`luma-ray-3`、`ltx-2`、本地免费档 `comfyui/ltx-2`（`$0.00`），以及生图主力 `gpt-image-2`、`seedream-5.5`、`nano-banana-3`、`fal-flux-2-pro`。所有参考价均可在 `pricing.yaml` 覆盖。
+- **退役与老代告警透出**：新增 `muxgate catalog` 命令，并在 `GET /v1/models`、`POST /v1/media/estimate`、`muxgate estimate` 与原生 MCP（`list_media_models`、`estimate_media_cost`）透出 `status`、`replacement`、`deprecation_note`、`as_of` 与 `warning`。估算 `sora-2` / `sora-2-pro` 时自动提示 OpenAI 已于 `2026-09-24` 停服并推荐替代模型，同时兼容历史账本与全部旧别名。完整说明见 [`docs/releases/v0.7.1.md`](./docs/releases/v0.7.1.md)。
 
-## v0.7.0 的重试、预算和恢复边界
+## v0.7.1 的重试、预算和恢复边界
 
 - 先读 `GET /v1/capabilities` 和 `GET /v1/models?modality=video`，检查路由、配置和单首帧支持。两者不下单，也不代表付费服务已验证。未知路径的预检返回 404。
 - `POST /v1/videos` 接受 JSON 或 multipart。可用 `{"model":"mock-video","prompt":"Sunrise","seconds":"4","size":"1280x720"}` 测试。最多传一张 `input_reference` 首帧文件、图片 URL 或本项目资产。立即保存返回的 `id`，轮询 `GET /v1/videos/{id}`，完成后取 `GET /v1/videos/{id}/content`。取消走 `DELETE /v1/media/jobs/{id}`。暂不支持多帧、缩略图和精灵图。
@@ -197,13 +198,13 @@ scoop install xixihhhh/muxgate
 muxgate serve --mode dry-run
 
 # 方式三：Go 安装（Go 1.24+）
-go install github.com/xixihhhh/muxgate/cmd/muxgate@v0.7.0
+go install github.com/xixihhhh/muxgate/cmd/muxgate@v0.7.1
 muxgate catalog
-muxgate estimate --model muse-video-2 --compare
+muxgate estimate --model happywan --duration 45 --resolution 1080p --audio --compare
 muxgate serve --mode dry-run
 
 # 方式四：Docker Compose 本地源码构建
-git clone --branch v0.7.0 https://github.com/xixihhhh/muxgate.git
+git clone --branch v0.7.1 https://github.com/xixihhhh/muxgate.git
 cd muxgate
 docker compose up --build
 ```

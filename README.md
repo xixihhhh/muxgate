@@ -51,7 +51,7 @@ Text LLM gateways (`LiteLLM`, `New-API`) were built for synchronous token stream
 4. **Burning live money in dev & CI**: Testing a video/image/TTS pipeline without VCR cassettes or deterministic dry-run outputs costs real cash on every CI commit.
 5. **Runaway agent loops & multi-tenant overruns**: One unguarded coding agent loop or unisolated project calling a flagship video model can drain $200 in 10 minutes.
 
-**MuxGate v0.7.0 runs as a single static Go binary (`CGO_ENABLED=0`, `<20MB` scratch Docker image, zero external DB, zero Node/Python runtime), shipping the 2026-12-31 multimodal pricing catalog and lifecycle metadata (`active` / `legacy` / `deprecated`).**
+**MuxGate v0.7.1 runs as a single static Go binary (`CGO_ENABLED=0`, `<20MB` scratch Docker image, zero external DB, zero Node/Python runtime), shipping the 2026-12-31 multimodal pricing catalog (44 models including Alibaba HappyWan 45s) and lifecycle metadata (`active` / `legacy` / `deprecated`).**
 
 <p align="center">
   <img src="./docs/assets/demo.gif" alt="MuxGate 4-Tab Broadcast Media Routing Console live walkthrough — Jobs & Live SSE cache hit savings, live shot-manifest.json Batch run, Asset Vault & Telemetry/Webhooks" width="100%" />
@@ -97,13 +97,14 @@ Run `muxgate serve --mode dry-run` and submit the [six local examples](configs/v
 - [OpenAI retired the Sora API on September 24, 2026](https://developers.openai.com/api/docs/deprecations/). The default host refuses new Sora orders without paid fallback. For an explicitly trusted compatible service, set its own `OPENAI_BASE_URL` and corresponding credentials. This setting also routes images and speech. Use 4, 8 or 12 seconds. The adapter posts multipart jobs, polls by ID and downloads authenticated content. A compatible service must implement active cancellation via DELETE for remote cancellation to work. Never assume a refund.
 - The three adapters accept `providers.<name>.api_keys` or comma-separated `LUMA_API_KEYS`, `RUNWAY_API_SECRETS`, `OPENAI_API_KEYS`. New submissions rotate through keys. Polls, downloads and cancellations keep their original key. Only safe poll requests retry transient HTTP failures, up to three times with backoff and Retry-After. The [contract fixtures](internal/provider/testdata/video-contracts.json) and VCR tests run without paid API access.
 
-## v0.7.0 2026-12-31 catalog & lifecycle metadata
+## v0.7.1 2026-12-31 catalog & lifecycle metadata (44 models)
 
-- **Official upstream model ID fix**: `wan-3.0` now targets Alibaba DashScope's official **`wan3.0-video`** (`max_duration_sec: 30`), alongside new **`wan-3.0-prime`** (`wan3.0-video-prime`).
-- **2026-12-31 frontline lineup**: Added `seedance-2.6`, `seedance-2.6-flash`, `muse-video-2` (`$0.08/s` native audio), `magi-2.5` (`sand-ai/magi-2.5/text-to-video`, 1080p native audio, 70 refs), `magi-2`, `kling-4.5`, `minimax-h3`, `vidu-q3`, `luma-ray-3`, `ltx-2`, local `$0.00` `comfyui/ltx-2`, plus frontline image models `gpt-image-2`, `seedream-5.5`, `nano-banana-3`, and `fal-flux-2-pro`. Every reference price is overridable in `muxgate.yaml` or `MUXGATE_PRICING_FILE`.
-- **Lifecycle warnings & migration guidance**: `ModelSpec`, `GET /v1/models`, `POST /v1/media/estimate`, CLI (`muxgate catalog`, `muxgate estimate`), and native MCP (`list_media_models`, `estimate_media_cost`) surface `status` (`active` / `legacy` / `deprecated`), `replacement`, `deprecation_note`, `as_of`, and `warning`. Estimating `sora-2` / `sora-2-pro` emits a clear warning citing OpenAI's `2026-09-24` Sora API shutdown and recommends `seedance-2.6`, `muse-video-2`, or `magi-2`, while preserving historical ledger lookups. See [`docs/releases/v0.7.0.md`](./docs/releases/v0.7.0.md).
+- **Alibaba HappyWan (Wan 4.0) 45s flagship**: Added **`happywan`** (`"Alibaba HappyWan (45s Native Audio, 70 Refs)"`, `$0.06/s` overridable reference rate, aliases `alibaba/happywan`, `alibaba/happy-wan/text-to-video`, `wan-4.0`, `wan4.0`) and **`happywan-prime`** (`"Alibaba HappyWan Prime (Fast 45s)"`, aliases `alibaba/happywan-prime`, `happywan-prime-us`).
+- **Official upstream model ID fix**: `wan-3.0` now targets Alibaba DashScope's official **`wan3.0-video`** (`max_duration_sec: 30`), alongside **`wan-3.0-prime`** (`wan3.0-video-prime`).
+- **2026-12-31 frontline lineup**: Includes `seedance-2.6`, `seedance-2.6-flash`, `muse-video-2` (`$0.08/s` native audio), `magi-2.5` (`sand-ai/magi-2.5/text-to-video`, 1080p native audio, 70 refs), `magi-2`, `kling-4.5`, `minimax-h3`, `vidu-q3`, `luma-ray-3`, `ltx-2`, local `$0.00` `comfyui/ltx-2`, plus frontline image models `gpt-image-2`, `seedream-5.5`, `nano-banana-3`, and `fal-flux-2-pro`. Every reference price is overridable in `muxgate.yaml` or `MUXGATE_PRICING_FILE`.
+- **Lifecycle warnings & migration guidance**: `ModelSpec`, `GET /v1/models`, `POST /v1/media/estimate`, CLI (`muxgate catalog`, `muxgate estimate`), and native MCP (`list_media_models`, `estimate_media_cost`) surface `status` (`active` / `legacy` / `deprecated`), `replacement`, `deprecation_note`, `as_of`, and `warning`. Estimating `sora-2` / `sora-2-pro` emits a clear warning citing OpenAI's `2026-09-24` Sora API shutdown and recommends `seedance-2.6`, `muse-video-2`, or `magi-2`, while preserving historical ledger lookups. See [`docs/releases/v0.7.1.md`](./docs/releases/v0.7.1.md).
 
-## v0.7.0 reliability and operating limits
+## v0.7.1 reliability and operating limits
 
 - Check `GET /v1/capabilities` and `GET /v1/models?modality=video` before ordering. The former describes HTTP operations, the latter indicates provider configuration and single first-frame support. Neither creates a job or proves paid service availability. Unknown paths return 404 on preflight.
 - `POST /v1/videos` accepts JSON or multipart, e.g. `{"model":"mock-video","prompt":"Sunrise","seconds":"4","size":"1280x720"}`. Supply at most one `input_reference` file, image URL or project asset. Store the returned `id` immediately. Poll `GET /v1/videos/{id}`, then fetch `GET /v1/videos/{id}/content` when completed. Use `DELETE /v1/media/jobs/{id}` for cancellation. Other variants and multi-frame inputs are unsupported.
@@ -234,7 +235,7 @@ curl -i -s -X POST http://127.0.0.1:8787/v1/images/generations \
 
 ## MuxGate vs Alternatives
 
-| Capability | **MuxGate v0.7.0** | LiteLLM | New-API / One-API | Raw Vendor SDKs |
+| Capability | **MuxGate v0.7.1** | LiteLLM | New-API / One-API | Raw Vendor SDKs |
 | :--- | :---: | :---: | :---: | :---: |
 | Single static binary (zero DB server) | **Yes** | No (Python + DB) | Go + MySQL/PG | No |
 | **Drop-In OpenAI `/v1/images/generations` Proxy (`url` & `b64_json`, `n`, `X-MuxGate-Cache`)** | **Yes (1-line `baseURL`)** | Partial | Partial | OpenAI only |
@@ -259,7 +260,7 @@ flowchart LR
     HTTP --> Engine
     MCP --> Engine
 
-    subgraph Engine["MuxGate v0.7.0 Core Engine (Single Go Binary)"]
+    subgraph Engine["MuxGate v0.7.1 Core Engine (Single Go Binary)"]
         Tenant["1. Auth & Project Tenant<br/>Bearer Key · X-MuxGate-Project"]
         Cache["2. SHA-256 Content-Addressed Cache<br/>hit · asset_&lt;sha256&gt; refs · +saved_usd"]
         Budget["3. Hard USD Circuit Breaker<br/>Per-Project Daily / Monthly / Per-Job / Batch Cap"]
@@ -293,13 +294,13 @@ scoop install xixihhhh/muxgate
 muxgate serve --mode dry-run
 
 # Option C: Go install (Go 1.24+)
-go install github.com/xixihhhh/muxgate/cmd/muxgate@v0.7.0
+go install github.com/xixihhhh/muxgate/cmd/muxgate@v0.7.1
 muxgate catalog
-muxgate estimate --model muse-video-2 --compare
+muxgate estimate --model happywan --duration 45 --resolution 1080p --audio --compare
 muxgate serve --mode dry-run
 
 # Option D: Docker Compose (build from source)
-git clone --branch v0.7.0 https://github.com/xixihhhh/muxgate.git
+git clone --branch v0.7.1 https://github.com/xixihhhh/muxgate.git
 cd muxgate
 docker compose up --build
 ```
@@ -366,7 +367,7 @@ Every adapter is pure Go, cleanly tested with `httptest.Server`, and configured 
 | :--- | :--- | :--- | :--- |
 | **`seedance`** | Video, Image | `seedance-2.6`, `seedance-2.6-flash`, `seedance-2.5`, `seedream-5.5` (legacy: `seedance-2.0`) | `ARK_API_KEY` |
 | **`kling`** | Video | `kling-4.5`, `kling-3.0` (legacy: `kling-2.6`; HS256 JWT built-in) | `KLING_ACCESS_KEY`, `KLING_SECRET_KEY` |
-| **`wan`** | Video, Image | `wan-3.0` (`wan3.0-video`), `wan-3.0-prime` (`wan3.0-video-prime`) (legacy: `wan-2.6`, `wan-image-2.5`) | `DASHSCOPE_API_KEY` |
+| **`wan`** | Video, Image | `happywan` (Wan 4.0 · 45s/70 refs), `happywan-prime` (Fast 45s), `wan-3.0` (`wan3.0-video`), `wan-3.0-prime` (`wan3.0-video-prime`) (legacy: `wan-2.6`, `wan-image-2.5`) | `DASHSCOPE_API_KEY` |
 | **`minimax`** | Video, Audio | `minimax-h3`, `minimax-speech-2.5` (legacy: `minimax-hailuo-2`) | `MINIMAX_API_KEY` |
 | **`veo`** | Video, Image | `veo-3.1`, `nano-banana-3` (Google Gemini Long-Running Ops / Image) | `GEMINI_API_KEY` |
 | **`fal`** | Video, Image | `muse-video-2` (`$0.08/s`), `magi-2.5`, `magi-2`, `vidu-q3`, `ltx-2`, `fal-kling-v3`, `fal-flux-2-pro` (legacy: `fal-flux-pro`) | `FAL_KEY` |
@@ -383,7 +384,7 @@ Every adapter is pure Go, cleanly tested with `httptest.Server`, and configured 
 
 ## Built-in Native MCP Server
 
-Download the [v0.7.0 binary](https://github.com/xixihhhh/muxgate/releases/tag/v0.7.0), verify its archive against `SHA256SUMS.txt`, and place the executable on your PATH. Run `muxgate mcp` inside the **exact same Go binary** — zero Node.js, zero Python, zero extra dependencies.
+Download the [v0.7.1 binary](https://github.com/xixihhhh/muxgate/releases/tag/v0.7.1), verify its archive against `SHA256SUMS.txt`, and place the executable on your PATH. Run `muxgate mcp` inside the **exact same Go binary** — zero Node.js, zero Python, zero extra dependencies.
 
 ```json
 {

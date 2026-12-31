@@ -161,7 +161,7 @@ func (s *Server) toolDefinitions() []toolDefinition {
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"model":        map[string]any{"type": "string", "description": "Model ID or alias (e.g. seedance-2.6, muse-video-2, magi-2.5, magi-2, wan-3.0, kling-4.5, minimax-h3, gpt-image-2, seedream-5.5, openai-tts-1)"},
+					"model":        map[string]any{"type": "string", "description": "Model ID or alias (e.g. happywan, happywan-prime, seedance-2.6, muse-video-2, magi-2.5, magi-2, wan-3.0, kling-4.5, minimax-h3, gpt-image-2, seedream-5.5, openai-tts-1)"},
 					"duration_sec": map[string]any{"type": "number", "description": "Video duration in seconds"},
 					"resolution":   map[string]any{"type": "string", "description": "Target resolution (e.g. 720p, 1080p, 4k, 1024x1024)"},
 					"audio":        map[string]any{"type": "boolean", "description": "Whether synchronized audio generation is enabled"},
@@ -188,7 +188,7 @@ func (s *Server) toolDefinitions() []toolDefinition {
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"model":               map[string]any{"type": "string", "description": "Target model ID (e.g. seedance-2.6, muse-video-2, magi-2.5, wan-3.0, kling-4.5, gpt-image-2, openai-tts-1)"},
+					"model":               map[string]any{"type": "string", "description": "Target model ID (e.g. happywan, happywan-prime, seedance-2.6, muse-video-2, magi-2.5, wan-3.0, kling-4.5, gpt-image-2, openai-tts-1)"},
 					"prompt":              map[string]any{"type": "string", "description": "Generation prompt or speech script"},
 					"max_cost_usd":        map[string]any{"type": "number", "description": "REQUIRED hard USD cap for this single call; job is rejected before calling any vendor if estimated cost exceeds this cap"},
 					"project_id":          map[string]any{"type": "string", "description": "Optional multi-tenant project ID for isolated budget quotas"},

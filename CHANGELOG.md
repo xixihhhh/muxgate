@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-31
+
+- Add Alibaba **HappyWan** (Wan 4.0) 45s / 70-reference flagship models to `internal/catalog/pricing.yaml` and `configs/providers.yaml` (total 44 built-in models, `as_of: 2026-12-31`): `happywan` (`$0.06/s` overridable reference rate, 10s default / 45s max, native audio, aliases `alibaba/happywan`, `alibaba/happy-wan/text-to-video`, `wan-4.0`, `wan4.0`) and `happywan-prime` (`$0.095/s` fast 45s tier, aliases `alibaba/happywan-prime`, `happywan-prime-us`).
+- Sync `docs/budget-sandbox.html`, `docs/index.html` (with 45s long-take slider support), embedded dashboard selectors, OpenAPI 3.1, MCP tool hints, SDKs, plugin manifests, and Go catalog/HTTP/MCP/sandbox tests to `0.7.1`.
+
 ## [0.7.0] - 2026-12-31
 
 - Refresh the built-in multimodal pricing catalog (`internal/catalog/pricing.yaml`, `as_of: 2026-12-31`): fix `wan-3.0` upstream model ID to DashScope's official `wan3.0-video` (`max_duration_sec: 30`), add `wan-3.0-prime` (`wan3.0-video-prime`), and add 2026-12-31 frontline video & image models (`seedance-2.6`, `seedance-2.6-flash`, `muse-video-2` at `$0.08/s`, `magi-2.5`, `magi-2`, `kling-4.5`, `minimax-h3`, `vidu-q3`, `luma-ray-3`, `ltx-2`, local free `comfyui/ltx-2`, `gpt-image-2`, `seedream-5.5`, `nano-banana-3`, `fal-flux-2-pro`).
@@ -88,7 +93,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - SHA-256 request deduplication cache preventing double-billed retries, pre-flight USD cost estimator, automatic provider fallback chains, local asset mirroring, embedded web dashboard, and native stdio MCP server.
 - Cross-platform static release binaries (`linux`/`darwin`/`windows`) and `<20MB` multi-stage Docker image.
 
-[Unreleased]: https://github.com/xixihhhh/muxgate/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/xixihhhh/muxgate/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/xixihhhh/muxgate/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/xixihhhh/muxgate/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/xixihhhh/muxgate/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/xixihhhh/muxgate/compare/v0.4.0...v0.5.0

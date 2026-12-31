@@ -17,8 +17,8 @@ func TestCatalogEstimateAndComparison(t *testing.T) {
 	if cat.Version != "2026-12-31" {
 		t.Fatalf("expected catalog version 2026-12-31, got %q", cat.Version)
 	}
-	if len(cat.List("")) < 30 {
-		t.Fatalf("expected at least 30 built-in models, got %d", len(cat.List("")))
+	if len(cat.List("")) != 44 {
+		t.Fatalf("expected 44 built-in models, got %d", len(cat.List("")))
 	}
 
 	// Flagship alias resolution
@@ -88,6 +88,14 @@ func TestCatalog20261231LineupAndLifecycleMetadata(t *testing.T) {
 		{"bytedance/seedance-2.6", "seedance-2.6", "seedance", "doubao-seedance-2-6-261215", media.ModalityVideo, StatusActive},
 		{"seedance", "seedance-2.6", "seedance", "doubao-seedance-2-6-261215", media.ModalityVideo, StatusActive},
 		{"seedance-2.6-flash", "seedance-2.6-flash", "seedance", "doubao-seedance-2-6-flash-261215", media.ModalityVideo, StatusActive},
+		{"happywan", "happywan", "wan", "happywan", media.ModalityVideo, StatusActive},
+		{"alibaba/happywan", "happywan", "wan", "happywan", media.ModalityVideo, StatusActive},
+		{"alibaba/happy-wan/text-to-video", "happywan", "wan", "happywan", media.ModalityVideo, StatusActive},
+		{"wan-4.0", "happywan", "wan", "happywan", media.ModalityVideo, StatusActive},
+		{"wan4.0", "happywan", "wan", "happywan", media.ModalityVideo, StatusActive},
+		{"happywan-prime", "happywan-prime", "wan", "happywan-prime", media.ModalityVideo, StatusActive},
+		{"alibaba/happywan-prime", "happywan-prime", "wan", "happywan-prime", media.ModalityVideo, StatusActive},
+		{"happywan-prime-us", "happywan-prime", "wan", "happywan-prime", media.ModalityVideo, StatusActive},
 		{"magi-2.5", "magi-2.5", "fal", "sand-ai/magi-2.5/text-to-video", media.ModalityVideo, StatusActive},
 		{"sand-ai/magi-2.5", "magi-2.5", "fal", "sand-ai/magi-2.5/text-to-video", media.ModalityVideo, StatusActive},
 		{"fal/magi-2.5", "magi-2.5", "fal", "sand-ai/magi-2.5/text-to-video", media.ModalityVideo, StatusActive},
@@ -121,6 +129,26 @@ func TestCatalog20261231LineupAndLifecycleMetadata(t *testing.T) {
 		if sp.ID != tc.id || sp.Provider != tc.provider || sp.UpstreamModel != tc.upstream || sp.Modality != tc.modality || sp.Status != tc.status || sp.AsOf != "2026-12-31" {
 			t.Fatalf("mismatch for %q: got %+v", tc.query, sp)
 		}
+	}
+
+	// HappyWan (Wan 4.0) 45s flagship & Prime: slightly above wan-3.0 (~5-10%) and 45s long-take estimation
+	hw, _ := cat.Resolve("happywan")
+	hwPrime, _ := cat.Resolve("happywan-prime")
+	if hw.MaxDurationSec != 45 || hw.DefaultDurationSec != 10 || !hw.SupportsAudio || hw.UnitPriceUSD <= wan3.UnitPriceUSD || hw.UnitPriceUSD > wan3.UnitPriceUSD*1.12 {
+		t.Fatalf("unexpected happywan spec: %+v (wan-3.0=$%.4f)", hw, wan3.UnitPriceUSD)
+	}
+	if hwPrime.MaxDurationSec != 45 || !hwPrime.SupportsAudio || hwPrime.UnitPriceUSD <= hw.UnitPriceUSD {
+		t.Fatalf("unexpected happywan-prime spec: %+v", hwPrime)
+	}
+	// 45s * $0.06 * 1.45 (1080p) * 1.25 (audio) = $4.8938
+	hwEst, err := cat.Estimate(media.EstimateRequest{Model: "wan-4.0", DurationSec: 45, Resolution: "1080p", Audio: true}, nil)
+	if err != nil || hwEst.Primary.Model != "happywan" || hwEst.Primary.EstimatedUSD != 4.8938 || hwEst.Status != StatusActive {
+		t.Fatalf("unexpected happywan 45s estimate: %+v err=%v", hwEst, err)
+	}
+	// 45s * $0.095 * 1.00 (720p) * 1.25 (audio) = $5.3438
+	hwPrimeEst, err := cat.Estimate(media.EstimateRequest{Model: "happywan-prime", DurationSec: 45, Resolution: "720p", Audio: true}, nil)
+	if err != nil || hwPrimeEst.Primary.Model != "happywan-prime" || hwPrimeEst.Primary.EstimatedUSD != 5.3438 || hwPrimeEst.Status != StatusActive {
+		t.Fatalf("unexpected happywan-prime 45s estimate: %+v err=%v", hwPrimeEst, err)
 	}
 
 	// MAGI-2.5 reference price must sit above MAGI-2 720p base rate
