@@ -173,6 +173,7 @@ type EstimateItem struct {
 	Configured      bool     `json:"configured"`
 	Local           bool     `json:"local"`
 	Status          string   `json:"status,omitempty"`
+	LicenseTier     string   `json:"license_tier,omitempty"`
 	Replacement     string   `json:"replacement,omitempty"`
 	DeprecationNote string   `json:"deprecation_note,omitempty"`
 	AsOf            string   `json:"as_of,omitempty"`
@@ -185,6 +186,7 @@ type EstimateResponse struct {
 	Currency        string         `json:"currency"`
 	PricingNote     string         `json:"pricing_note,omitempty"`
 	Status          string         `json:"status,omitempty"`
+	LicenseTier     string         `json:"license_tier,omitempty"`
 	Replacement     string         `json:"replacement,omitempty"`
 	DeprecationNote string         `json:"deprecation_note,omitempty"`
 	Warning         string         `json:"warning,omitempty"`

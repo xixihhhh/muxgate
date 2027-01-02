@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: MuxGate Async Multimodal Media Gateway API
-  version: 0.7.1
+  version: 0.7.2
   summary: Single-binary async AI video, image & audio gateway with drop-in OpenAI-compatible /v1/images/generations proxy, SHA-256 cache, batch matrix engine, HMAC webhooks, multi-project quotas, Asset Vault, and live SSE.
   description: |
     MuxGate is a pure-Go (`CGO_ENABLED=0`) async multimodal media gateway for AI video
@@ -51,7 +51,7 @@ paths:
                 type: object
                 properties:
                   status: { type: string, examples: ["ok"] }
-                  version: { type: string, examples: ["0.7.1"] }
+                  version: { type: string, examples: ["0.7.2"] }
                   mode: { type: string, enum: [live, vcr, dry-run] }
                   cache_enabled: { type: boolean }
                   active_jobs: { type: integer }
@@ -678,9 +678,12 @@ paths:
         - name: status
           in: query
           schema: { type: string, enum: [active, legacy, deprecated] }
+        - name: license_tier
+          in: query
+          schema: { type: string, enum: [commercial-api, open-weights-apache2, open-weights-community, local-demo] }
       responses:
         "200":
-          description: Model list with catalog_version and per-model status, replacement, deprecation_note and as_of metadata
+          description: Model list with catalog_version and per-model status, license_tier, replacement, deprecation_note and as_of metadata
 
   /v1/capabilities:
     get:
@@ -1146,9 +1149,10 @@ components:
         configured: { type: boolean }
         local: { type: boolean }
         status: { type: string, enum: [active, legacy, deprecated] }
+        license_tier: { type: string, enum: [commercial-api, open-weights-apache2, open-weights-community, local-demo] }
         replacement: { type: string }
         deprecation_note: { type: string }
-        as_of: { type: string, examples: ["2026-12-31"] }
+        as_of: { type: string, examples: ["2027-01-02"] }
 
     EstimateResponse:
       type: object
@@ -1156,6 +1160,7 @@ components:
         currency: { type: string }
         pricing_note: { type: string }
         status: { type: string, enum: [active, legacy, deprecated] }
+        license_tier: { type: string, enum: [commercial-api, open-weights-apache2, open-weights-community, local-demo] }
         replacement: { type: string }
         deprecation_note: { type: string }
         warning: { type: string }

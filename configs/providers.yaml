@@ -1,14 +1,14 @@
-# MuxGate Declarative Provider & Model Pricing Registry (as of 2026-12-31)
+# MuxGate Declarative Provider & Model Pricing Registry (as of 2027-01-02)
 # Override any rate or add a new model by passing this file to `pricing.file` in muxgate.yaml
 # or setting MUXGATE_PRICING_FILE=./configs/providers.yaml.
 # Community PRs adding new models can follow the 15-line entry format below!
 
-version: "2026-12-31"
+version: "2027-01-02"
 currency: "USD"
-note: "Conservative reference USD pricing catalog (as of 2026-12-31); customize per your contract rates."
+note: "Conservative reference USD pricing catalog (as of 2027-01-02); customize per your contract rates."
 
 models:
-  # 2026-12-31 frontline video models
+  # 2027-01-02 frontline video models
   - id: seedance-2.6
     provider: seedance
     upstream_model: doubao-seedance-2-6-261215
@@ -22,7 +22,8 @@ models:
     audio_multiplier: 1.35
     resolution_multipliers: {480p: 0.70, 720p: 1.00, 1080p: 1.45, 4k: 2.40}
     status: active
-    as_of: "2026-12-31"
+    license_tier: commercial-api
+    as_of: "2027-01-02"
     aliases: ["doubao-seedance-2.6", "bytedance/seedance-2.6", "seedance/2.6", "seedance"]
 
   - id: seedance-2.6-flash
@@ -38,7 +39,8 @@ models:
     audio_multiplier: 1.30
     resolution_multipliers: {480p: 0.70, 720p: 1.00, 1080p: 1.40}
     status: active
-    as_of: "2026-12-31"
+    license_tier: commercial-api
+    as_of: "2027-01-02"
     aliases: ["doubao-seedance-2.6-flash", "bytedance/seedance-2.6-flash", "seedance/2.6-flash"]
 
   - id: muse-video-2
@@ -54,7 +56,8 @@ models:
     audio_multiplier: 1.00
     resolution_multipliers: {720p: 1.00, 1080p: 1.40}
     status: active
-    as_of: "2026-12-31"
+    license_tier: commercial-api
+    as_of: "2027-01-02"
     aliases: ["meta/muse-video-2", "muse-2", "muse-video-2.0"]
 
   - id: magi-2.5
@@ -70,7 +73,8 @@ models:
     audio_multiplier: 1.20
     resolution_multipliers: {720p: 0.85, 1080p: 1.00}
     status: active
-    as_of: "2026-12-31"
+    license_tier: commercial-api
+    as_of: "2027-01-02"
     aliases: ["sand-ai/magi-2.5", "fal/magi-2.5", "magi2.5"]
 
   - id: magi-2
@@ -86,7 +90,8 @@ models:
     audio_multiplier: 1.20
     resolution_multipliers: {720p: 1.00, 1080p: 1.35}
     status: active
-    as_of: "2026-12-31"
+    license_tier: open-weights-apache2
+    as_of: "2027-01-02"
     aliases: ["sand-ai/magi-2", "fal/magi-2", "magi2"]
 
   - id: happywan
@@ -102,7 +107,8 @@ models:
     audio_multiplier: 1.25
     resolution_multipliers: {480p: 0.70, 720p: 1.00, 1080p: 1.45}
     status: active
-    as_of: "2026-12-31"
+    license_tier: commercial-api
+    as_of: "2027-01-02"
     aliases: ["alibaba/happywan", "alibaba/happy-wan/text-to-video", "wan-4.0", "wan4.0"]
 
   - id: happywan-prime
@@ -118,7 +124,8 @@ models:
     audio_multiplier: 1.25
     resolution_multipliers: {480p: 0.70, 720p: 1.00, 1080p: 1.45}
     status: active
-    as_of: "2026-12-31"
+    license_tier: commercial-api
+    as_of: "2027-01-02"
     aliases: ["alibaba/happywan-prime", "happywan-prime-us"]
 
   - id: wan-3.0
@@ -134,7 +141,8 @@ models:
     audio_multiplier: 1.25
     resolution_multipliers: {480p: 0.65, 720p: 1.00, 1080p: 1.45}
     status: active
-    as_of: "2026-12-31"
+    license_tier: commercial-api
+    as_of: "2027-01-02"
     aliases: ["wan", "wan3.0", "wan3.0-video", "wanx3.0", "wan/3.0"]
 
   - id: wan-3.0-prime
@@ -150,7 +158,8 @@ models:
     audio_multiplier: 1.25
     resolution_multipliers: {720p: 1.00, 1080p: 1.40, 4k: 2.20}
     status: active
-    as_of: "2026-12-31"
+    license_tier: commercial-api
+    as_of: "2027-01-02"
     aliases: ["wan3.0-video-prime", "wan-3.0-pro", "wan/3.0-prime"]
 
   - id: kling-4.5
@@ -166,7 +175,8 @@ models:
     audio_multiplier: 1.25
     resolution_multipliers: {720p: 1.00, 1080p: 1.35, 4k: 2.00}
     status: active
-    as_of: "2026-12-31"
+    license_tier: commercial-api
+    as_of: "2027-01-02"
     aliases: ["kling-v4.5", "kling/4.5"]
 
   - id: minimax-h3
@@ -182,7 +192,8 @@ models:
     audio_multiplier: 1.25
     resolution_multipliers: {720p: 1.00, 1080p: 1.40}
     status: active
-    as_of: "2026-12-31"
+    license_tier: commercial-api
+    as_of: "2027-01-02"
     aliases: ["minimax/h3", "hailuo-3", "minimax-hailuo-3"]
 
   - id: vidu-q3
@@ -198,7 +209,8 @@ models:
     audio_multiplier: 1.20
     resolution_multipliers: {720p: 1.00, 1080p: 1.35}
     status: active
-    as_of: "2026-12-31"
+    license_tier: commercial-api
+    as_of: "2027-01-02"
     aliases: ["fal/vidu-q3", "vidu/q3", "vidu"]
 
   - id: luma-ray-3
@@ -212,8 +224,60 @@ models:
     max_duration_sec: 10
     resolution_multipliers: {540p: 0.75, 720p: 1.00, 1080p: 1.75, 4k: 3.20}
     status: active
-    as_of: "2026-12-31"
+    license_tier: commercial-api
+    as_of: "2027-01-02"
     aliases: ["ray-3", "luma/ray-3", "luma-ray3"]
+
+  - id: ltx-2.5-fast
+    provider: fal
+    upstream_model: fal-ai/ltx-2.5/text-to-video/fast
+    display_name: "LTX-2.5 Fast (1440p Multi-Shot + Audio / A2V)"
+    modality: video
+    unit: second
+    unit_price_usd: 0.04
+    default_duration_sec: 5
+    max_duration_sec: 20
+    supports_audio: true
+    audio_multiplier: 1.0
+    resolution_multipliers: {720p: 1.00, 1080p: 1.25, 1440p: 1.65}
+    status: active
+    license_tier: open-weights-community
+    as_of: "2027-01-02"
+    aliases: ["fal/ltx-2.5-fast", "ltx-2.5", "ltx2.5-fast", "lightricks/ltx-2.5-fast"]
+
+  - id: ltx-2.5-pro
+    provider: fal
+    upstream_model: fal-ai/ltx-2.5/text-to-video/pro
+    display_name: "LTX-2.5 Pro (1080p DFR Fine-Face & Short-Text)"
+    modality: video
+    unit: second
+    unit_price_usd: 0.06
+    default_duration_sec: 5
+    max_duration_sec: 10
+    supports_audio: true
+    audio_multiplier: 1.0
+    resolution_multipliers: {720p: 1.00, 1080p: 1.35}
+    status: active
+    license_tier: open-weights-community
+    as_of: "2027-01-02"
+    aliases: ["fal/ltx-2.5-pro", "ltx2.5-pro", "lightricks/ltx-2.5-pro"]
+
+  - id: comfyui/ltx-2.5
+    provider: comfyui
+    upstream_model: ltx25_local_workflow
+    display_name: "ComfyUI Local LTX-2.5 (1440p Multi-Shot Native Audio)"
+    modality: video
+    unit: job
+    unit_price_usd: 0.0
+    default_duration_sec: 5
+    max_duration_sec: 20
+    supports_audio: true
+    audio_multiplier: 1.0
+    local: true
+    status: active
+    license_tier: open-weights-community
+    as_of: "2027-01-02"
+    aliases: ["local-ltx-2.5", "comfyui-ltx-2.5"]
 
   - id: ltx-2
     provider: fal
@@ -228,7 +292,8 @@ models:
     audio_multiplier: 1.0
     resolution_multipliers: {720p: 1.00, 1080p: 1.25, 4k: 2.00}
     status: active
-    as_of: "2026-12-31"
+    license_tier: open-weights-community
+    as_of: "2027-01-02"
     aliases: ["fal/ltx-2", "ltx-2-fast", "lightricks/ltx-2"]
 
   - id: comfyui/ltx-2
@@ -244,7 +309,8 @@ models:
     audio_multiplier: 1.0
     local: true
     status: active
-    as_of: "2026-12-31"
+    license_tier: open-weights-community
+    as_of: "2027-01-02"
     aliases: ["local-ltx-2", "comfyui-ltx-2"]
 
   # Retired Sora compatibility entries (historical ledgers / compatible endpoints only)
@@ -258,12 +324,13 @@ models:
     default_duration_sec: 4
     max_duration_sec: 12
     status: deprecated
+    license_tier: commercial-api
     replacement: seedance-2.6
     deprecation_note: "OpenAI shut down Sora API on 2026-09-24; migrate to seedance-2.6, muse-video-2, or magi-2."
-    as_of: "2026-12-31"
+    as_of: "2027-01-02"
     aliases: ["sora", "openai-sora", "openai-sora-2", "openai/sora-2"]
 
-  # 2026-12-31 frontline image models
+  # 2027-01-02 frontline image models
   - id: gpt-image-2
     provider: openai
     upstream_model: gpt-image-2
@@ -272,7 +339,8 @@ models:
     unit: image
     unit_price_usd: 0.05
     status: active
-    as_of: "2026-12-31"
+    license_tier: commercial-api
+    as_of: "2027-01-02"
     aliases: ["openai/gpt-image-2"]
 
   - id: seedream-5.5
@@ -283,7 +351,8 @@ models:
     unit: image
     unit_price_usd: 0.03
     status: active
-    as_of: "2026-12-31"
+    license_tier: commercial-api
+    as_of: "2027-01-02"
     aliases: ["doubao-seedream-5.5", "bytedance/seedream-5.5", "seedream"]
 
   - id: nano-banana-3
@@ -294,7 +363,8 @@ models:
     unit: image
     unit_price_usd: 0.039
     status: active
-    as_of: "2026-12-31"
+    license_tier: commercial-api
+    as_of: "2027-01-02"
     aliases: ["gemini-nano-banana-3", "gemini/nano-banana-3", "nanobanana-3"]
 
   - id: fal-flux-2-pro
@@ -305,5 +375,6 @@ models:
     unit: image
     unit_price_usd: 0.055
     status: active
-    as_of: "2026-12-31"
+    license_tier: commercial-api
+    as_of: "2027-01-02"
     aliases: ["flux-2-pro", "fal/flux-2-pro", "flux2-pro"]

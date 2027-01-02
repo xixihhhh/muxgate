@@ -93,7 +93,7 @@ input[type=range] { accent-color: var(--ink); width: 100%; margin: 0; height: 38
 #archive .tip { border-top: 1px solid var(--rule); padding-top: 16px; margin: 18px 0 0; }
 #read-state code { display: block; margin-top: 8px; color: var(--yes); }
 
-/* 2026-12-31 Model Rate & Deprecation Compare Panel */
+/* 2027-01-02 Model Rate, License Tier & Deprecation Compare Panel */
 #models {
   margin-top: 20px;
   background: white;
@@ -135,6 +135,11 @@ input[type=range] { accent-color: var(--ink); width: 100%; margin: 0; height: 38
 .badge.active { background: #e3f5ef; color: var(--yes); }
 .badge.legacy { background: #f1ede4; color: #7a5200; }
 .badge.deprecated { background: #fdeae6; color: var(--no); }
+.badge.lic-commercial-api { background: #e8f1fb; color: #1d4ed8; }
+.badge.lic-open-weights-apache2 { background: #e3f5ef; color: #0f766e; }
+.badge.lic-open-weights-community { background: #fef3c7; color: #92400e; }
+.badge.lic-local-demo { background: #eceff1; color: #475569; }
+.est-badges { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .dep-banner {
   margin-top: 12px;
   padding: 12px 14px;
@@ -298,10 +303,10 @@ footer p { max-width: 850px; font-size: .84rem; }
 
   <section id="models" aria-labelledby="models-heading">
     <div class="row">
-      <h2 id="models-heading" data-zh="2026-12-31 视频模型比价与退役告警">2026-12-31 Video Model Comparison &amp; Deprecation Check</h2>
-      <code>POST /v1/media/estimate · catalog 2026-12-31</code>
+      <h2 id="models-heading" data-zh="2027-01-02 视频模型比价、许可分级与退役告警">2027-01-02 Video Model Comparison, License Tiers &amp; Deprecation Check</h2>
+      <code>POST /v1/media/estimate · catalog 2027-01-02</code>
     </div>
-    <p class="sub" data-zh="一键对比阿里 HappyWan（Wan 4.0，45s / 70 参考）、HappyWan Prime、Seedance 2.6、Muse Video 2（$0.08/s）、MAGI-2.5 / MAGI-2、Wan 3.0（wan3.0-video）、Kling 4.5 与 ComfyUI LTX-2 本地免费档，或点选 sora-2 触发停服告警。所有参考价均可在 pricing.yaml 中覆盖。">Compare Alibaba HappyWan (Wan 4.0, 45s / 70 refs), HappyWan Prime, Seedance 2.6, Muse Video 2 ($0.08/s), MAGI-2.5 / MAGI-2, Wan 3.0 (wan3.0-video), Kling 4.5, and the local $0.00 ComfyUI LTX-2 tier — or select sora-2 to inspect its deprecation warning. Every reference rate is overridable in pricing.yaml.</p>
+    <p class="sub" data-zh="一键对比 Lightricks LTX-2.5 Fast（1440p / 20s / 多镜 + A2V）、LTX-2.5 Pro（1080p DFR）、ComfyUI LTX-2.5 本地免费档、阿里 HappyWan（45s / 70 参考）、Seedance 2.6、Muse Video 2（$0.08/s）、MAGI-2.5 / MAGI-2（Apache-2.0）、Wan 3.0 与 Kling 4.5，并直观查看每款模型的商用许可等级（license_tier）；点选 sora-2 可查看停服告警。所有内置费率均为可配置参考单价。">Compare Lightricks LTX-2.5 Fast (1440p / 20s / multi-shot + A2V), LTX-2.5 Pro (1080p DFR), local $0.00 ComfyUI LTX-2.5, Alibaba HappyWan (45s / 70 refs), Seedance 2.6, Muse Video 2 ($0.08/s), MAGI-2.5 / MAGI-2 (Apache-2.0), Wan 3.0, and Kling 4.5 with live commercial license_tier badges — or select sora-2 for deprecation warnings. Every built-in rate is a configurable reference estimate overridable in pricing.yaml.</p>
     <div class="preset-bar" id="model-presets" role="group" aria-label="Video model presets"></div>
     <div class="compare-grid">
       <div class="compare-controls">
@@ -315,6 +320,7 @@ footer p { max-width: 850px; font-size: .84rem; }
             <select id="cmp-res">
               <option value="720p">720p</option>
               <option value="1080p" selected>1080p</option>
+              <option value="1440p">1440p</option>
               <option value="4k">4K</option>
             </select>
           </div>
@@ -326,7 +332,10 @@ footer p { max-width: 850px; font-size: .84rem; }
         <div class="est-summary">
           <div class="est-head">
             <strong id="cmp-title">—</strong>
-            <span id="cmp-status" class="badge active">active</span>
+            <div class="est-badges">
+              <span id="cmp-license" class="badge lic-commercial-api">commercial-api</span>
+              <span id="cmp-status" class="badge active">active</span>
+            </div>
           </div>
           <code id="cmp-upstream"></code>
           <div class="est-cost" id="cmp-cost">$0.0000</div>
@@ -343,11 +352,11 @@ footer p { max-width: 850px; font-size: .84rem; }
   </section>
 </main>
 <footer class="row">
-  <p data-zh="MuxGate v0.7.1 使用离线契约测试验证上游请求和响应，内置 2026-12-31 目录（44 模型，含 HappyWan 45s）与生命周期元数据。实付服务的可用性、价格和结果需单独核实。">MuxGate v0.7.1 checks adapter requests and responses with offline contract fixtures and ships the 2026-12-31 catalog (44 models including HappyWan 45s) with lifecycle metadata. Paid service availability, pricing and results require separate verification.</p>
+  <p data-zh="MuxGate v0.7.2 使用离线契约测试验证上游请求和响应，内置 2027-01-02 目录（47 模型，含 LTX-2.5 Fast/Pro/ComfyUI、HappyWan 45s 与全量 license_tier 商用许可分级）。实付服务的可用性、价格和结果需单独核实。">MuxGate v0.7.2 checks adapter requests and responses with offline contract fixtures and ships the 2027-01-02 catalog (47 models including LTX-2.5 Fast/Pro/ComfyUI, HappyWan 45s, and full license_tier metadata). Paid service availability, pricing and results require separate verification.</p>
   <a href="openapi.yaml">OpenAPI 3.1</a>
 </footer>
 <script id="protocol">
-// v0.7.1, one simulated project, 5 seconds of 720p seedance-2.5, no audio, cache bypass.
+// v0.7.2, one simulated project, 5 seconds of 720p seedance-2.5, no audio, cache bypass.
 // Integer cents keep the equality case at the daily limit exact.
 const price = 40;
 const endpoints = [
@@ -399,69 +408,87 @@ function exportLedger(state, format) {
   return [fields.join(','), ...rows].join('\r\n') + '\r\n';
 }
 
-// 2026-12-31 video catalog reference mirror (matches internal/catalog/pricing.yaml).
+// 2027-01-02 video catalog reference mirror (matches internal/catalog/pricing.yaml).
 const catalogModels = [
+  {
+    id: 'ltx-2.5-fast', provider: 'fal', upstream_model: 'fal-ai/ltx-2.5/text-to-video/fast',
+    display_name: 'LTX-2.5 Fast (1440p Multi-Shot + Audio / A2V)', unit: 'second', unit_price_usd: 0.04, max_duration_sec: 20,
+    supports_audio: true, audio_multiplier: 1.00, resolution_multipliers: {'720p': 1.00, '1080p': 1.25, '1440p': 1.65},
+    status: 'active', license_tier: 'open-weights-community', local: false, as_of: '2027-01-02'
+  },
+  {
+    id: 'ltx-2.5-pro', provider: 'fal', upstream_model: 'fal-ai/ltx-2.5/text-to-video/pro',
+    display_name: 'LTX-2.5 Pro (1080p DFR Fine-Face & Short-Text)', unit: 'second', unit_price_usd: 0.06, max_duration_sec: 10,
+    supports_audio: true, audio_multiplier: 1.00, resolution_multipliers: {'720p': 1.00, '1080p': 1.35},
+    status: 'active', license_tier: 'open-weights-community', local: false, as_of: '2027-01-02'
+  },
+  {
+    id: 'comfyui/ltx-2.5', provider: 'comfyui', upstream_model: 'ltx25_local_workflow',
+    display_name: 'ComfyUI Local LTX-2.5 (1440p Multi-Shot Audio)', unit: 'job', unit_price_usd: 0.0, max_duration_sec: 20,
+    supports_audio: true, audio_multiplier: 1.00, resolution_multipliers: {},
+    status: 'active', license_tier: 'open-weights-community', local: true, as_of: '2027-01-02'
+  },
   {
     id: 'seedance-2.6', provider: 'seedance', upstream_model: 'doubao-seedance-2-6-261215',
     display_name: 'Seedance 2.6', unit: 'second', unit_price_usd: 0.10, max_duration_sec: 30,
     supports_audio: true, audio_multiplier: 1.35, resolution_multipliers: {'480p': 0.70, '720p': 1.00, '1080p': 1.45, '4k': 2.40},
-    status: 'active', local: false, as_of: '2026-12-31'
+    status: 'active', license_tier: 'commercial-api', local: false, as_of: '2027-01-02'
   },
   {
     id: 'muse-video-2', provider: 'fal', upstream_model: 'meta/muse-video-2/text-to-video',
     display_name: 'Muse Video 2 ($0.08/s)', unit: 'second', unit_price_usd: 0.08, max_duration_sec: 30,
     supports_audio: true, audio_multiplier: 1.00, resolution_multipliers: {'720p': 1.00, '1080p': 1.40},
-    status: 'active', local: false, as_of: '2026-12-31'
+    status: 'active', license_tier: 'commercial-api', local: false, as_of: '2027-01-02'
   },
   {
     id: 'magi-2.5', provider: 'fal', upstream_model: 'sand-ai/magi-2.5/text-to-video',
     display_name: 'MAGI-2.5 (1080p Audio, 70 Refs)', unit: 'second', unit_price_usd: 0.14, max_duration_sec: 30,
     supports_audio: true, audio_multiplier: 1.20, resolution_multipliers: {'720p': 0.85, '1080p': 1.00},
-    status: 'active', local: false, as_of: '2026-12-31'
+    status: 'active', license_tier: 'commercial-api', local: false, as_of: '2027-01-02'
   },
   {
     id: 'magi-2', provider: 'fal', upstream_model: 'sand-ai/magi-2/text-to-video',
-    display_name: 'MAGI-2 (44.1kHz Audio)', unit: 'second', unit_price_usd: 0.09, max_duration_sec: 30,
+    display_name: 'MAGI-2 (44.1kHz Audio, Apache-2.0)', unit: 'second', unit_price_usd: 0.09, max_duration_sec: 30,
     supports_audio: true, audio_multiplier: 1.20, resolution_multipliers: {'720p': 1.00, '1080p': 1.35},
-    status: 'active', local: false, as_of: '2026-12-31'
+    status: 'active', license_tier: 'open-weights-apache2', local: false, as_of: '2027-01-02'
   },
   {
     id: 'happywan', provider: 'wan', upstream_model: 'happywan',
     display_name: 'Alibaba HappyWan (45s Native Audio, 70 Refs)', unit: 'second', unit_price_usd: 0.06, max_duration_sec: 45,
     supports_audio: true, audio_multiplier: 1.25, resolution_multipliers: {'480p': 0.70, '720p': 1.00, '1080p': 1.45},
-    status: 'active', local: false, as_of: '2026-12-31'
+    status: 'active', license_tier: 'commercial-api', local: false, as_of: '2027-01-02'
   },
   {
     id: 'happywan-prime', provider: 'wan', upstream_model: 'happywan-prime',
     display_name: 'Alibaba HappyWan Prime (Fast 45s)', unit: 'second', unit_price_usd: 0.095, max_duration_sec: 45,
     supports_audio: true, audio_multiplier: 1.25, resolution_multipliers: {'480p': 0.70, '720p': 1.00, '1080p': 1.45},
-    status: 'active', local: false, as_of: '2026-12-31'
+    status: 'active', license_tier: 'commercial-api', local: false, as_of: '2027-01-02'
   },
   {
     id: 'wan-3.0', provider: 'wan', upstream_model: 'wan3.0-video',
     display_name: 'Wan 3.0 Video', unit: 'second', unit_price_usd: 0.055, max_duration_sec: 30,
     supports_audio: true, audio_multiplier: 1.25, resolution_multipliers: {'480p': 0.65, '720p': 1.00, '1080p': 1.45},
-    status: 'active', local: false, as_of: '2026-12-31'
+    status: 'active', license_tier: 'commercial-api', local: false, as_of: '2027-01-02'
   },
   {
     id: 'kling-4.5', provider: 'kling', upstream_model: 'kling-4.5-preview',
     display_name: 'Kling 4.5 Preview', unit: 'second', unit_price_usd: 0.14, max_duration_sec: 45,
     supports_audio: true, audio_multiplier: 1.25, resolution_multipliers: {'720p': 1.00, '1080p': 1.35, '4k': 2.00},
-    status: 'active', local: false, as_of: '2026-12-31'
+    status: 'active', license_tier: 'commercial-api', local: false, as_of: '2027-01-02'
   },
   {
     id: 'comfyui/ltx-2', provider: 'comfyui', upstream_model: 'ltx2_local_workflow',
     display_name: 'ComfyUI Local LTX-2', unit: 'job', unit_price_usd: 0.0, max_duration_sec: 20,
     supports_audio: true, audio_multiplier: 1.00, resolution_multipliers: {},
-    status: 'active', local: true, as_of: '2026-12-31'
+    status: 'active', license_tier: 'open-weights-community', local: true, as_of: '2027-01-02'
   },
   {
     id: 'sora-2', provider: 'openai', upstream_model: 'sora-2',
     display_name: 'Sora 2 (retired 2026-09-24)', unit: 'second', unit_price_usd: 0.10, max_duration_sec: 12,
     supports_audio: false, audio_multiplier: 1.00, resolution_multipliers: {},
-    status: 'deprecated', replacement: 'seedance-2.6',
+    status: 'deprecated', license_tier: 'commercial-api', replacement: 'seedance-2.6',
     deprecation_note: 'OpenAI shut down Sora API on 2026-09-24; migrate to seedance-2.6, muse-video-2, or magi-2.',
-    local: false, as_of: '2026-12-31'
+    local: false, as_of: '2027-01-02'
   }
 ];
 
@@ -486,6 +513,7 @@ function estimateCatalogClip(modelId, durationSec, resolution, audio) {
     upstream_model: spec.upstream_model,
     display_name: spec.display_name,
     status: spec.status,
+    license_tier: spec.license_tier,
     replacement: spec.replacement || '',
     deprecation_note: spec.deprecation_note || '',
     warning,
@@ -624,12 +652,15 @@ function drawModels() {
   el('cmp-dur-val').textContent = dur + 's';
 
   const presets = [
+    {id: 'ltx-2.5-fast', en: 'LTX-2.5 Fast · 1440p/20s', cn: 'LTX-2.5 Fast · 1440p/20s'},
+    {id: 'ltx-2.5-pro', en: 'LTX-2.5 Pro · 1080p DFR', cn: 'LTX-2.5 Pro · 1080p DFR'},
+    {id: 'comfyui/ltx-2.5', en: 'ComfyUI LTX-2.5 · $0 Free', cn: 'ComfyUI LTX-2.5 · 本地免费', kind: 'free'},
     {id: 'happywan', en: 'HappyWan · 45s, 70 Refs', cn: 'HappyWan · 45s/70参考'},
     {id: 'happywan-prime', en: 'HappyWan Prime · Fast 45s', cn: 'HappyWan Prime · 极速45s'},
     {id: 'seedance-2.6', en: 'Seedance 2.6', cn: 'Seedance 2.6'},
     {id: 'muse-video-2', en: 'Muse Video 2 · $0.08/s', cn: 'Muse Video 2 · $0.08/s'},
     {id: 'magi-2.5', en: 'MAGI-2.5 · 70 Refs', cn: 'MAGI-2.5 · 70参考'},
-    {id: 'magi-2', en: 'MAGI-2', cn: 'MAGI-2'},
+    {id: 'magi-2', en: 'MAGI-2 · Apache-2.0', cn: 'MAGI-2 · Apache-2.0'},
     {id: 'wan-3.0', en: 'Wan 3.0 (wan3.0-video)', cn: 'Wan 3.0 (wan3.0-video)'},
     {id: 'kling-4.5', en: 'Kling 4.5', cn: 'Kling 4.5'},
     {id: 'comfyui/ltx-2', en: 'ComfyUI LTX-2 · $0 Free', cn: 'ComfyUI LTX-2 · 本地免费', kind: 'free'},
@@ -648,6 +679,9 @@ function drawModels() {
 
   const primary = estimateCatalogClip(selectedCompareModel, dur, res, audio);
   el('cmp-title').textContent = primary.model + ' · ' + primary.display_name;
+  const lic = el('cmp-license');
+  lic.className = 'badge lic-' + (primary.license_tier || 'commercial-api');
+  lic.textContent = primary.license_tier || 'commercial-api';
   const st = el('cmp-status');
   st.className = 'badge ' + primary.status;
   st.textContent = primary.status === 'deprecated' ? t('deprecated', '已退役') : t('active', '在役');
@@ -703,7 +737,10 @@ function drawModels() {
     badge.textContent = r.local && r.estimated_usd === 0
       ? t('local $0', '本地免费')
       : (r.status === 'deprecated' ? t('deprecated', '已退役') : r.provider);
-    name.append(badge);
+    const licBadge = document.createElement('span');
+    licBadge.className = 'badge lic-' + (r.license_tier || 'commercial-api');
+    licBadge.textContent = r.license_tier || 'commercial-api';
+    name.append(badge, licBadge);
     const val = document.createElement('code');
     val.textContent = r.local && r.estimated_usd === 0 ? '$0.0000' : '$' + r.estimated_usd.toFixed(4);
     top.append(name, val);

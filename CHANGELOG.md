@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.7.2] - 2027-01-02
+
+- Add Lightricks **LTX-2.5** models to `internal/catalog/pricing.yaml` and `configs/providers.yaml` (catalog version `2027-01-02`, total **47 built-in models**): `ltx-2.5-fast` (`provider: fal`, `fal-ai/ltx-2.5/text-to-video/fast`, max 20s, 1440p, native audio, `$0.04/s` overridable reference rate), `ltx-2.5-pro` (`provider: fal`, `fal-ai/ltx-2.5/text-to-video/pro`, max 10s, 1080p DFR, native audio, `$0.06/s` overridable reference rate), and local `$0.00` `comfyui/ltx-2.5` (`max 20s`, native audio).
+- Add commercial **`license_tier`** (`commercial-api` / `open-weights-apache2` / `open-weights-community` / `local-demo`) to `catalog.ModelSpec` and all **47** catalog models, exposed across `EstimateItem`, `EstimateResponse`, `GET /v1/models` (with `?license_tier=` filter), CLI `muxgate catalog` / `muxgate estimate`, all 10 native MCP tools (`list_media_models` / `estimate_media_cost`), OpenAPI 3.1, TypeScript SDK types, embedded dashboard, and `docs/budget-sandbox.html` (with live license badges, `1440p`, and LTX-2.5 presets).
+
 ## [0.7.1] - 2026-12-31
 
 - Add Alibaba **HappyWan** (Wan 4.0) 45s / 70-reference flagship models to `internal/catalog/pricing.yaml` and `configs/providers.yaml` (total 44 built-in models, `as_of: 2026-12-31`): `happywan` (`$0.06/s` overridable reference rate, 10s default / 45s max, native audio, aliases `alibaba/happywan`, `alibaba/happy-wan/text-to-video`, `wan-4.0`, `wan4.0`) and `happywan-prime` (`$0.095/s` fast 45s tier, aliases `alibaba/happywan-prime`, `happywan-prime-us`).

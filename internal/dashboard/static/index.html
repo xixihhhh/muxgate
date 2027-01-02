@@ -643,7 +643,7 @@
           <circle cx="19.5" cy="12" r="2.5" fill="#F97316"/>
         </svg>
         <span>muxgate</span>
-        <span id="version-badge" class="brand-ver">0.7.1</span>
+        <span id="version-badge" class="brand-ver">0.7.2</span>
       </div>
       <span class="v-sep"></span>
       <span class="mode-led"><span id="mode-dot" class="led led-off"></span><span id="mode-text">—</span></span>
@@ -828,6 +828,9 @@
                 <option value="minimax-h3">minimax-h3</option>
                 <option value="vidu-q3">vidu-q3</option>
                 <option value="luma-ray-3">luma-ray-3</option>
+                <option value="ltx-2.5-fast">ltx-2.5-fast (1440p multi-shot / A2V)</option>
+                <option value="ltx-2.5-pro">ltx-2.5-pro (1080p DFR)</option>
+                <option value="comfyui/ltx-2.5">comfyui/ltx-2.5 ($0.00 local)</option>
                 <option value="ltx-2">ltx-2 (4K 50fps)</option>
                 <option value="comfyui/ltx-2">comfyui/ltx-2 ($0.00 local)</option>
                 <option value="seedance-2.5">seedance-2.5</option>
@@ -849,6 +852,7 @@
             <div class="field">
               <label>Resolution</label>
               <select id="b-res">
+                <option value="1440p">1440p</option>
                 <option value="1080p" selected>1080p</option>
                 <option value="720p">720p</option>
                 <option value="480p">480p</option>
@@ -1449,7 +1453,7 @@ async function refreshAll() {
     if (![budget.daily_spent_usd, budget.reserved_usd, budget.daily_limit_usd, budget.daily_remaining_usd].every(Number.isFinite)) throw new Error('Budget unavailable');
     if (!session.changing) showIntake(caps.frozen);
     gatewayMode = health.mode;
-    document.getElementById('version-badge').textContent = health.version || '0.7.1';
+    document.getElementById('version-badge').textContent = health.version || '0.7.2';
     document.getElementById('mode-text').textContent = gatewayMode.toUpperCase();
     document.getElementById('mode-dot').className = 'led ' + (gatewayMode === 'live' ? 'led-emerald' : 'led-signal');
 

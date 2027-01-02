@@ -22,6 +22,14 @@ const (
 	StatusDeprecated = "deprecated"
 )
 
+// Model commercial licensing tier values.
+const (
+	LicenseCommercialAPI        = "commercial-api"
+	LicenseOpenWeightsApache2   = "open-weights-apache2"
+	LicenseOpenWeightsCommunity = "open-weights-community"
+	LicenseLocalDemo            = "local-demo"
+)
+
 // ModelSpec defines declarative capabilities, pricing rules, and lifecycle metadata for one model.
 type ModelSpec struct {
 	ID                    string             `yaml:"id" json:"id"`
@@ -38,6 +46,7 @@ type ModelSpec struct {
 	ResolutionMultipliers map[string]float64 `yaml:"resolution_multipliers,omitempty" json:"resolution_multipliers,omitempty"`
 	Local                 bool               `yaml:"local,omitempty" json:"local,omitempty"`
 	Status                string             `yaml:"status,omitempty" json:"status,omitempty"`
+	LicenseTier           string             `yaml:"license_tier,omitempty" json:"license_tier,omitempty"`
 	Replacement           string             `yaml:"replacement,omitempty" json:"replacement,omitempty"`
 	DeprecationNote       string             `yaml:"deprecation_note,omitempty" json:"deprecation_note,omitempty"`
 	AsOf                  string             `yaml:"as_of,omitempty" json:"as_of,omitempty"`
@@ -151,6 +160,7 @@ func (c *Catalog) Upsert(m ModelSpec) {
 	if m.Status == "" {
 		m.Status = StatusActive
 	}
+	m.LicenseTier = strings.ToLower(strings.TrimSpace(m.LicenseTier))
 	if strings.TrimSpace(m.AsOf) == "" && strings.TrimSpace(c.Version) != "" {
 		m.AsOf = strings.TrimSpace(c.Version)
 	}
@@ -211,6 +221,7 @@ func (c *Catalog) Estimate(req media.EstimateRequest, isConfigured func(provider
 		Currency:        c.Currency,
 		PricingNote:     c.Note,
 		Status:          spec.Status,
+		LicenseTier:     spec.LicenseTier,
 		Replacement:     spec.Replacement,
 		DeprecationNote: spec.DeprecationNote,
 		Warning:         spec.Warning(),
@@ -316,6 +327,7 @@ func (c *Catalog) estimateModel(spec ModelSpec, req media.EstimateRequest, isCon
 		Configured:      configured,
 		Local:           spec.Local,
 		Status:          spec.Status,
+		LicenseTier:     spec.LicenseTier,
 		Replacement:     spec.Replacement,
 		DeprecationNote: spec.DeprecationNote,
 		AsOf:            spec.AsOf,

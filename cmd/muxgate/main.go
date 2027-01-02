@@ -198,6 +198,7 @@ func cmdCatalog(args []string) error {
 	cfgPath := fs.String("config", "", "Path to muxgate.yaml")
 	modality := fs.String("modality", "", "Optional modality filter: video | image | audio")
 	status := fs.String("status", "", "Optional lifecycle filter: active | legacy | deprecated")
+	licenseTier := fs.String("license-tier", "", "Optional license tier filter: commercial-api | open-weights-apache2 | open-weights-community | local-demo")
 	asJSON := fs.Bool("json", false, "Output JSON")
 	_ = fs.Parse(args)
 
@@ -211,9 +212,13 @@ func cmdCatalog(args []string) error {
 	}
 	specs := cat.List(media.Modality(strings.ToLower(strings.TrimSpace(*modality))))
 	stFilter := strings.ToLower(strings.TrimSpace(*status))
+	ltFilter := strings.ToLower(strings.TrimSpace(*licenseTier))
 	filtered := make([]catalog.ModelSpec, 0, len(specs))
 	for _, sp := range specs {
 		if stFilter != "" && strings.ToLower(sp.Status) != stFilter {
+			continue
+		}
+		if ltFilter != "" && strings.ToLower(sp.LicenseTier) != ltFilter {
 			continue
 		}
 		filtered = append(filtered, sp)
@@ -230,18 +235,22 @@ func cmdCatalog(args []string) error {
 		})
 	}
 	fmt.Printf("MuxGate Catalog %s (%d models, %s)\n", cat.Version, len(filtered), cat.Currency)
-	fmt.Printf("%-20s %-10s %-34s %-7s %-14s %-11s %s\n", "MODEL", "PROVIDER", "UPSTREAM_MODEL", "TYPE", "REF_PRICE", "STATUS", "REPLACEMENT")
+	fmt.Printf("%-20s %-10s %-34s %-7s %-14s %-11s %-23s %s\n", "MODEL", "PROVIDER", "UPSTREAM_MODEL", "TYPE", "REF_PRICE", "STATUS", "LICENSE_TIER", "REPLACEMENT")
 	for _, sp := range filtered {
 		price := fmt.Sprintf("$%.4f/%s", sp.UnitPriceUSD, sp.Unit)
 		if sp.Local && sp.UnitPriceUSD == 0 {
 			price = "$0.00 (local)"
 		}
+		lt := sp.LicenseTier
+		if lt == "" {
+			lt = "-"
+		}
 		repl := sp.Replacement
 		if repl == "" {
 			repl = "-"
 		}
-		fmt.Printf("%-20s %-10s %-34s %-7s %-14s %-11s %s\n",
-			sp.ID, sp.Provider, sp.UpstreamModel, sp.Modality, price, sp.Status, repl)
+		fmt.Printf("%-20s %-10s %-34s %-7s %-14s %-11s %-23s %s\n",
+			sp.ID, sp.Provider, sp.UpstreamModel, sp.Modality, price, sp.Status, lt, repl)
 	}
 	return nil
 }
@@ -285,6 +294,9 @@ func cmdEstimate(args []string) error {
 	fmt.Printf("Model:      %s (%s)\n", p.Model, p.DisplayName)
 	fmt.Printf("Provider:   %s\n", p.Provider)
 	fmt.Printf("Status:     %s\n", p.Status)
+	if p.LicenseTier != "" {
+		fmt.Printf("License:    %s\n", p.LicenseTier)
+	}
 	if resp.Replacement != "" {
 		fmt.Printf("Replace:    %s\n", resp.Replacement)
 	}
@@ -295,7 +307,10 @@ func cmdEstimate(args []string) error {
 	if len(resp.Comparisons) > 0 {
 		fmt.Println("\nCross-provider comparison:")
 		for _, c := range resp.Comparisons {
-			tags := make([]string, 0, 2)
+			tags := make([]string, 0, 3)
+			if c.LicenseTier != "" {
+				tags = append(tags, c.LicenseTier)
+			}
 			if c.Local {
 				tags = append(tags, "local")
 			}

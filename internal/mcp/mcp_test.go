@@ -204,7 +204,7 @@ func TestMCPStdioJSONRPCIntegration(t *testing.T) {
 		t.Fatalf("unexpected list_vault_assets output: %s", lines[12])
 	}
 
-	// Verify lifecycle metadata & 2026-12-31 models via MCP tools (sora-2 deprecation, muse-video-2, magi-2.5, wan3.0-video)
+	// Verify lifecycle metadata, license_tier & 2027-01-02 models via MCP tools (sora-2 deprecation, ltx-2.5, happywan)
 	var out3 bytes.Buffer
 	lifecycleReqs := []string{
 		`{"jsonrpc":"2.0","id":16,"method":"tools/call","params":{"name":"estimate_media_cost","arguments":{"model":"sora-2","duration_sec":4,"compare":true}}}`,
@@ -212,13 +212,15 @@ func TestMCPStdioJSONRPCIntegration(t *testing.T) {
 		`{"jsonrpc":"2.0","id":18,"method":"tools/call","params":{"name":"list_media_models","arguments":{"modality":"video","status":"deprecated"}}}`,
 		`{"jsonrpc":"2.0","id":19,"method":"tools/call","params":{"name":"list_media_models","arguments":{"modality":"video","status":"active"}}}`,
 		`{"jsonrpc":"2.0","id":20,"method":"tools/call","params":{"name":"estimate_media_cost","arguments":{"model":"wan-4.0","duration_sec":45,"resolution":"1080p","audio":true}}}`,
+		`{"jsonrpc":"2.0","id":21,"method":"tools/call","params":{"name":"estimate_media_cost","arguments":{"model":"ltx-2.5-fast","duration_sec":10,"resolution":"1440p","audio":true}}}`,
+		`{"jsonrpc":"2.0","id":22,"method":"tools/call","params":{"name":"list_media_models","arguments":{"modality":"video","license_tier":"open-weights-community"}}}`,
 	}
 	if err := srv.ServeStdio(context.Background(), strings.NewReader(strings.Join(lifecycleReqs, "\n")+"\n"), &out3); err != nil {
 		t.Fatalf("lifecycle ServeStdio error: %v", err)
 	}
 	lcLines := strings.Split(strings.TrimSpace(out3.String()), "\n")
-	if len(lcLines) != 5 {
-		t.Fatalf("expected 5 lifecycle responses, got %d", len(lcLines))
+	if len(lcLines) != 7 {
+		t.Fatalf("expected 7 lifecycle responses, got %d", len(lcLines))
 	}
 	decodeText := func(line string) string {
 		var r struct {
@@ -239,19 +241,27 @@ func TestMCPStdioJSONRPCIntegration(t *testing.T) {
 		t.Fatalf("expected sora-2 deprecation warning in MCP estimate: %s", soraText)
 	}
 	magiText := decodeText(lcLines[1])
-	if !strings.Contains(magiText, `"model": "magi-2.5"`) || !strings.Contains(magiText, `"status": "active"`) {
-		t.Fatalf("expected magi-2.5 estimate in MCP: %s", magiText)
+	if !strings.Contains(magiText, `"model": "magi-2.5"`) || !strings.Contains(magiText, `"status": "active"`) || !strings.Contains(magiText, `"license_tier": "commercial-api"`) {
+		t.Fatalf("expected magi-2.5 estimate with license_tier in MCP: %s", magiText)
 	}
 	depListText := decodeText(lcLines[2])
 	if !strings.Contains(depListText, `"sora-2"`) || !strings.Contains(depListText, `"deprecated"`) {
 		t.Fatalf("expected deprecated filter in list_media_models: %s", depListText)
 	}
 	actListText := decodeText(lcLines[3])
-	if !strings.Contains(actListText, `"wan3.0-video"`) || !strings.Contains(actListText, `"muse-video-2"`) || !strings.Contains(actListText, `"magi-2.5"`) || !strings.Contains(actListText, `"happywan"`) || !strings.Contains(actListText, `"happywan-prime"`) {
-		t.Fatalf("expected 2026-12-31 active models including happywan in list_media_models: %s", actListText)
+	if !strings.Contains(actListText, `"wan3.0-video"`) || !strings.Contains(actListText, `"muse-video-2"`) || !strings.Contains(actListText, `"magi-2.5"`) || !strings.Contains(actListText, `"happywan"`) || !strings.Contains(actListText, `"ltx-2.5-fast"`) || !strings.Contains(actListText, `"ltx-2.5-pro"`) || !strings.Contains(actListText, `"comfyui/ltx-2.5"`) {
+		t.Fatalf("expected 2027-01-02 active models including happywan & ltx-2.5 in list_media_models: %s", actListText)
 	}
 	hwText := decodeText(lcLines[4])
-	if !strings.Contains(hwText, `"model": "happywan"`) || !strings.Contains(hwText, `4.8938`) {
+	if !strings.Contains(hwText, `"model": "happywan"`) || !strings.Contains(hwText, `4.8938`) || !strings.Contains(hwText, `"license_tier": "commercial-api"`) {
 		t.Fatalf("expected happywan 45s estimate in MCP: %s", hwText)
+	}
+	ltxText := decodeText(lcLines[5])
+	if !strings.Contains(ltxText, `"model": "ltx-2.5-fast"`) || !strings.Contains(ltxText, `0.66`) || !strings.Contains(ltxText, `"license_tier": "open-weights-community"`) {
+		t.Fatalf("expected ltx-2.5-fast 1440p estimate with license_tier in MCP: %s", ltxText)
+	}
+	commListText := decodeText(lcLines[6])
+	if !strings.Contains(commListText, `"ltx-2.5-fast"`) || !strings.Contains(commListText, `"ltx-2.5-pro"`) || !strings.Contains(commListText, `"comfyui/ltx-2.5"`) || strings.Contains(commListText, `"happywan"`) {
+		t.Fatalf("expected open-weights-community filter in list_media_models: %s", commListText)
 	}
 }

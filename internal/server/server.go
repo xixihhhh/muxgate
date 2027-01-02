@@ -800,6 +800,7 @@ func (s *Server) handleServeAsset(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleModels(w http.ResponseWriter, r *http.Request) {
 	mod := media.Modality(strings.ToLower(r.URL.Query().Get("modality")))
 	statusFilter := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("status")))
+	licenseFilter := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("license_tier")))
 	specs := s.engine.Catalog().List(mod)
 	type modelObj struct {
 		ID                string             `json:"id"`
@@ -817,6 +818,7 @@ func (s *Server) handleModels(w http.ResponseWriter, r *http.Request) {
 		InputReference    bool               `json:"input_reference"`
 		UpstreamModel     string             `json:"upstream_model"`
 		Status            string             `json:"status,omitempty"`
+		LicenseTier       string             `json:"license_tier,omitempty"`
 		Replacement       string             `json:"replacement,omitempty"`
 		DeprecationNote   string             `json:"deprecation_note,omitempty"`
 		AsOf              string             `json:"as_of,omitempty"`
@@ -826,6 +828,9 @@ func (s *Server) handleModels(w http.ResponseWriter, r *http.Request) {
 	items := make([]modelObj, 0, len(specs))
 	for _, sp := range specs {
 		if statusFilter != "" && strings.ToLower(sp.Status) != statusFilter {
+			continue
+		}
+		if licenseFilter != "" && strings.ToLower(sp.LicenseTier) != licenseFilter {
 			continue
 		}
 		items = append(items, modelObj{
@@ -844,6 +849,7 @@ func (s *Server) handleModels(w http.ResponseWriter, r *http.Request) {
 			InputReference:    sp.Modality == media.ModalityVideo && engine.SupportsFirstFrame(sp.Provider),
 			UpstreamModel:     sp.UpstreamModel,
 			Status:            sp.Status,
+			LicenseTier:       sp.LicenseTier,
 			Replacement:       sp.Replacement,
 			DeprecationNote:   sp.DeprecationNote,
 			AsOf:              sp.AsOf,

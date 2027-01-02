@@ -129,14 +129,38 @@ func TestHTTPEndpointsEndToEnd(t *testing.T) {
 			ID              string `json:"id"`
 			UpstreamModel   string `json:"upstream_model"`
 			Status          string `json:"status"`
+			LicenseTier     string `json:"license_tier"`
 			Replacement     string `json:"replacement"`
 			DeprecationNote string `json:"deprecation_note"`
 		} `json:"data"`
 	}
 	_ = json.NewDecoder(depResp.Body).Decode(&modelList)
 	depResp.Body.Close()
-	if modelList.CatalogVersion != "2026-12-31" || len(modelList.Data) != 2 || modelList.Data[0].Status != "deprecated" || modelList.Data[0].Replacement != "seedance-2.6" {
+	if modelList.CatalogVersion != "2027-01-02" || len(modelList.Data) != 2 || modelList.Data[0].Status != "deprecated" || modelList.Data[0].LicenseTier != "commercial-api" || modelList.Data[0].Replacement != "seedance-2.6" {
 		t.Fatalf("unexpected deprecated models response: %+v", modelList)
+	}
+
+	// Verify GET /v1/models?license_tier=open-weights-community exposes LTX-2.5 Fast/Pro/ComfyUI
+	commResp, err := http.Get(ts.URL + "/v1/models?modality=video&license_tier=open-weights-community")
+	if err != nil || commResp.StatusCode != 200 {
+		t.Fatalf("GET /v1/models license_tier failed: %v %d", err, commResp.StatusCode)
+	}
+	var commList struct {
+		CatalogVersion string `json:"catalog_version"`
+		Data           []struct {
+			ID          string `json:"id"`
+			LicenseTier string `json:"license_tier"`
+		} `json:"data"`
+	}
+	_ = json.NewDecoder(commResp.Body).Decode(&commList)
+	commResp.Body.Close()
+	if len(commList.Data) != 5 {
+		t.Fatalf("expected 5 open-weights-community video models (ltx-2.5-fast/pro/comfyui + ltx-2/comfyui), got %+v", commList.Data)
+	}
+	for _, m := range commList.Data {
+		if m.LicenseTier != "open-weights-community" {
+			t.Fatalf("unexpected license_tier in filtered response: %+v", m)
+		}
 	}
 
 	soraResp, err := http.Post(ts.URL+"/v1/media/estimate", "application/json", strings.NewReader(`{"model":"sora-2","duration_sec":4,"compare":true}`))
@@ -157,7 +181,7 @@ func TestHTTPEndpointsEndToEnd(t *testing.T) {
 	var museEst media.EstimateResponse
 	_ = json.NewDecoder(museResp.Body).Decode(&museEst)
 	museResp.Body.Close()
-	if museEst.Primary.EstimatedUSD != 0.4 || museEst.Status != "active" || museEst.Warning != "" {
+	if museEst.Primary.EstimatedUSD != 0.4 || museEst.Status != "active" || museEst.LicenseTier != "commercial-api" || museEst.Warning != "" {
 		t.Fatalf("unexpected muse-video-2 estimate: %+v", museEst)
 	}
 
@@ -169,7 +193,19 @@ func TestHTTPEndpointsEndToEnd(t *testing.T) {
 	var hwEst media.EstimateResponse
 	_ = json.NewDecoder(hwResp.Body).Decode(&hwEst)
 	hwResp.Body.Close()
-	if hwEst.Primary.Model != "happywan" || hwEst.Primary.EstimatedUSD != 4.8938 || hwEst.Status != "active" {
+	if hwEst.Primary.Model != "happywan" || hwEst.Primary.EstimatedUSD != 4.8938 || hwEst.Status != "active" || hwEst.Primary.LicenseTier != "commercial-api" {
 		t.Fatalf("unexpected happywan 45s estimate: %+v", hwEst)
+	}
+
+	// Lightricks LTX-2.5 Fast 1440p estimate with license_tier metadata
+	ltxResp, err := http.Post(ts.URL+"/v1/media/estimate", "application/json", strings.NewReader(`{"model":"ltx-2.5-fast","duration_sec":10,"resolution":"1440p","audio":true,"compare":true}`))
+	if err != nil || ltxResp.StatusCode != 200 {
+		t.Fatalf("estimate ltx-2.5-fast failed: %v %d", err, ltxResp.StatusCode)
+	}
+	var ltxEst media.EstimateResponse
+	_ = json.NewDecoder(ltxResp.Body).Decode(&ltxEst)
+	ltxResp.Body.Close()
+	if ltxEst.Primary.Model != "ltx-2.5-fast" || ltxEst.Primary.EstimatedUSD != 0.66 || ltxEst.LicenseTier != "open-weights-community" || ltxEst.Primary.LicenseTier != "open-weights-community" {
+		t.Fatalf("unexpected ltx-2.5-fast estimate: %+v", ltxEst)
 	}
 }

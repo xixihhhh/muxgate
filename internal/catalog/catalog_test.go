@@ -14,11 +14,22 @@ func TestCatalogEstimateAndComparison(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadDefault: %v", err)
 	}
-	if cat.Version != "2026-12-31" {
-		t.Fatalf("expected catalog version 2026-12-31, got %q", cat.Version)
+	if cat.Version != "2027-01-02" {
+		t.Fatalf("expected catalog version 2027-01-02, got %q", cat.Version)
 	}
-	if len(cat.List("")) != 44 {
-		t.Fatalf("expected 44 built-in models, got %d", len(cat.List("")))
+	if len(cat.List("")) != 47 {
+		t.Fatalf("expected 47 built-in models, got %d", len(cat.List("")))
+	}
+	validTiers := map[string]bool{
+		LicenseCommercialAPI:        true,
+		LicenseOpenWeightsApache2:   true,
+		LicenseOpenWeightsCommunity: true,
+		LicenseLocalDemo:            true,
+	}
+	for _, sp := range cat.List("") {
+		if !validTiers[sp.LicenseTier] {
+			t.Fatalf("model %q has missing or invalid license_tier %q", sp.ID, sp.LicenseTier)
+		}
 	}
 
 	// Flagship alias resolution
@@ -114,6 +125,13 @@ func TestCatalog20261231LineupAndLifecycleMetadata(t *testing.T) {
 		{"hailuo-3", "minimax-h3", "minimax", "MiniMax-H3", media.ModalityVideo, StatusActive},
 		{"vidu-q3", "vidu-q3", "fal", "fal-ai/vidu/q3/text-to-video", media.ModalityVideo, StatusActive},
 		{"luma-ray-3", "luma-ray-3", "luma", "ray-3", media.ModalityVideo, StatusActive},
+		{"ltx-2.5-fast", "ltx-2.5-fast", "fal", "fal-ai/ltx-2.5/text-to-video/fast", media.ModalityVideo, StatusActive},
+		{"ltx-2.5", "ltx-2.5-fast", "fal", "fal-ai/ltx-2.5/text-to-video/fast", media.ModalityVideo, StatusActive},
+		{"lightricks/ltx-2.5-fast", "ltx-2.5-fast", "fal", "fal-ai/ltx-2.5/text-to-video/fast", media.ModalityVideo, StatusActive},
+		{"ltx-2.5-pro", "ltx-2.5-pro", "fal", "fal-ai/ltx-2.5/text-to-video/pro", media.ModalityVideo, StatusActive},
+		{"lightricks/ltx-2.5-pro", "ltx-2.5-pro", "fal", "fal-ai/ltx-2.5/text-to-video/pro", media.ModalityVideo, StatusActive},
+		{"comfyui/ltx-2.5", "comfyui/ltx-2.5", "comfyui", "ltx25_local_workflow", media.ModalityVideo, StatusActive},
+		{"local-ltx-2.5", "comfyui/ltx-2.5", "comfyui", "ltx25_local_workflow", media.ModalityVideo, StatusActive},
 		{"ltx-2", "ltx-2", "fal", "fal-ai/ltx-2/text-to-video/fast", media.ModalityVideo, StatusActive},
 		{"comfyui/ltx-2", "comfyui/ltx-2", "comfyui", "ltx2_local_workflow", media.ModalityVideo, StatusActive},
 		{"gpt-image-2", "gpt-image-2", "openai", "gpt-image-2", media.ModalityImage, StatusActive},
@@ -126,9 +144,46 @@ func TestCatalog20261231LineupAndLifecycleMetadata(t *testing.T) {
 		if !ok {
 			t.Fatalf("failed to resolve %q", tc.query)
 		}
-		if sp.ID != tc.id || sp.Provider != tc.provider || sp.UpstreamModel != tc.upstream || sp.Modality != tc.modality || sp.Status != tc.status || sp.AsOf != "2026-12-31" {
+		if sp.ID != tc.id || sp.Provider != tc.provider || sp.UpstreamModel != tc.upstream || sp.Modality != tc.modality || sp.Status != tc.status || sp.AsOf != "2027-01-02" {
 			t.Fatalf("mismatch for %q: got %+v", tc.query, sp)
 		}
+	}
+
+	// Lightricks LTX-2.5 Fast (1440p/20s), Pro (1080p/10s), ComfyUI local ($0) + license_tier coverage
+	ltxFast, _ := cat.Resolve("ltx-2.5-fast")
+	if ltxFast.MaxDurationSec != 20 || !ltxFast.SupportsAudio || ltxFast.LicenseTier != LicenseOpenWeightsCommunity || ltxFast.ResolutionMultipliers["1440p"] != 1.65 {
+		t.Fatalf("unexpected ltx-2.5-fast spec: %+v", ltxFast)
+	}
+	// 10s * $0.04 * 1.65 (1440p) = $0.66
+	ltxFastEst, err := cat.Estimate(media.EstimateRequest{Model: "ltx-2.5-fast", DurationSec: 10, Resolution: "1440p", Audio: true}, nil)
+	if err != nil || ltxFastEst.Primary.EstimatedUSD != 0.66 || ltxFastEst.LicenseTier != LicenseOpenWeightsCommunity || ltxFastEst.Primary.LicenseTier != LicenseOpenWeightsCommunity {
+		t.Fatalf("unexpected ltx-2.5-fast 1440p estimate: %+v err=%v", ltxFastEst, err)
+	}
+	ltxPro, _ := cat.Resolve("ltx-2.5-pro")
+	if ltxPro.MaxDurationSec != 10 || !ltxPro.SupportsAudio || ltxPro.LicenseTier != LicenseOpenWeightsCommunity {
+		t.Fatalf("unexpected ltx-2.5-pro spec: %+v", ltxPro)
+	}
+	// 8s * $0.06 * 1.35 (1080p) = $0.648
+	ltxProEst, err := cat.Estimate(media.EstimateRequest{Model: "ltx-2.5-pro", DurationSec: 8, Resolution: "1080p", Audio: true}, nil)
+	if err != nil || ltxProEst.Primary.EstimatedUSD != 0.648 || ltxProEst.Primary.LicenseTier != LicenseOpenWeightsCommunity {
+		t.Fatalf("unexpected ltx-2.5-pro 1080p estimate: %+v err=%v", ltxProEst, err)
+	}
+	localLTX25, _ := cat.Resolve("comfyui/ltx-2.5")
+	if !localLTX25.Local || localLTX25.UnitPriceUSD != 0 || localLTX25.MaxDurationSec != 20 || !localLTX25.SupportsAudio || localLTX25.LicenseTier != LicenseOpenWeightsCommunity {
+		t.Fatalf("unexpected comfyui/ltx-2.5 spec: %+v", localLTX25)
+	}
+	// Check Apache-2.0, commercial-api, and local-demo license tiers
+	if sp, _ := cat.Resolve("magi-2"); sp.LicenseTier != LicenseOpenWeightsApache2 {
+		t.Fatalf("expected magi-2 open-weights-apache2, got %q", sp.LicenseTier)
+	}
+	if sp, _ := cat.Resolve("comfyui/wan2.1"); sp.LicenseTier != LicenseOpenWeightsApache2 {
+		t.Fatalf("expected comfyui/wan2.1 open-weights-apache2, got %q", sp.LicenseTier)
+	}
+	if sp, _ := cat.Resolve("happywan"); sp.LicenseTier != LicenseCommercialAPI {
+		t.Fatalf("expected happywan commercial-api, got %q", sp.LicenseTier)
+	}
+	if sp, _ := cat.Resolve("mock-video"); sp.LicenseTier != LicenseLocalDemo {
+		t.Fatalf("expected mock-video local-demo, got %q", sp.LicenseTier)
 	}
 
 	// HappyWan (Wan 4.0) 45s flagship & Prime: slightly above wan-3.0 (~5-10%) and 45s long-take estimation
