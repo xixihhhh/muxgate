@@ -20,7 +20,7 @@
       },
       "category": "Media",
       "description": "Single-binary async multimodal media gateway (Lightricks LTX-2.5 Fast/Pro/ComfyUI, Alibaba HappyWan 45s/70 refs, Seedance 2.6, Muse Video 2, MAGI-2.5/2, Wan 3.0, Kling 4.5, MiniMax H3, Vidu Q3, Luma Ray 3, LTX-2, Veo, Runway, Fal, Replicate, OpenAI, ComfyUI) with 2027-01-02 model catalog (47 models), lifecycle & commercial license_tier metadata, drop-in OpenAI-compatible /v1/images/generations proxy, SHA-256 cache, shot-manifest.json batch engine, HMAC webhooks, multi-project quotas, Asset Vault, live SSE, and native 10-tool MCP server.",
-      "version": "0.7.2",
+      "version": "0.7.3",
       "skills": [
         "./skills/muxgate"
       ],

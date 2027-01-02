@@ -42,10 +42,19 @@ type rpcError struct {
 	Message string `json:"message"`
 }
 
+type toolAnnotations struct {
+	Title           string `json:"title"`
+	ReadOnlyHint    bool   `json:"readOnlyHint"`
+	DestructiveHint bool   `json:"destructiveHint"`
+	IdempotentHint  bool   `json:"idempotentHint"`
+	OpenWorldHint   bool   `json:"openWorldHint"`
+}
+
 type toolDefinition struct {
-	Name        string         `json:"name"`
-	Description string         `json:"description"`
-	InputSchema map[string]any `json:"inputSchema"`
+	Name        string          `json:"name"`
+	Description string          `json:"description"`
+	Annotations toolAnnotations `json:"annotations"`
+	InputSchema map[string]any  `json:"inputSchema"`
 }
 
 // ServeStdio reads newline-delimited JSON-RPC 2.0 requests from in and writes responses to out.
@@ -158,6 +167,13 @@ func (s *Server) toolDefinitions() []toolDefinition {
 		{
 			Name:        "estimate_media_cost",
 			Description: "Pre-flight USD cost estimation for AI video, image, or audio generation with optional cross-provider price comparison, commercial license_tier metadata, and lifecycle/deprecation warnings.",
+			Annotations: toolAnnotations{
+				Title:           "Estimate Media Cost",
+				ReadOnlyHint:    true,
+				DestructiveHint: false,
+				IdempotentHint:  true,
+				OpenWorldHint:   false,
+			},
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -174,6 +190,13 @@ func (s *Server) toolDefinitions() []toolDefinition {
 		{
 			Name:        "list_media_models",
 			Description: "List available AI video, image, and audio models in MuxGate with unit pricing, upstream model ID, lifecycle status (active/legacy/deprecated), commercial license_tier (commercial-api/open-weights-apache2/open-weights-community/local-demo), replacement guidance, audio support, and local/configured status.",
+			Annotations: toolAnnotations{
+				Title:           "List Media Models",
+				ReadOnlyHint:    true,
+				DestructiveHint: false,
+				IdempotentHint:  true,
+				OpenWorldHint:   false,
+			},
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -186,6 +209,13 @@ func (s *Server) toolDefinitions() []toolDefinition {
 		{
 			Name:        "generate_media",
 			Description: "Submit a budget-guarded multimodal generation job (video, image, or audio) with automatic deduplication cache, auto-mirror vault, and provider fallback. REQUIRES max_cost_usd guard.",
+			Annotations: toolAnnotations{
+				Title:           "Generate Media",
+				ReadOnlyHint:    false,
+				DestructiveHint: false,
+				IdempotentHint:  false,
+				OpenWorldHint:   true,
+			},
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -212,6 +242,13 @@ func (s *Server) toolDefinitions() []toolDefinition {
 		{
 			Name:        "get_media_job",
 			Description: "Get current status, cost, cache hit info, and local mirrored asset paths/URLs for a media job ID.",
+			Annotations: toolAnnotations{
+				Title:           "Get Media Job",
+				ReadOnlyHint:    true,
+				DestructiveHint: false,
+				IdempotentHint:  true,
+				OpenWorldHint:   false,
+			},
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -223,6 +260,13 @@ func (s *Server) toolDefinitions() []toolDefinition {
 		{
 			Name:        "get_budget_status",
 			Description: "Inspect daily/monthly USD spend, remaining budget caps, cumulative saved_usd from cache hits & VCR replays, and cache hit rate (global or per project_id).",
+			Annotations: toolAnnotations{
+				Title:           "Get Budget Status",
+				ReadOnlyHint:    true,
+				DestructiveHint: false,
+				IdempotentHint:  true,
+				OpenWorldHint:   false,
+			},
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -233,6 +277,13 @@ func (s *Server) toolDefinitions() []toolDefinition {
 		{
 			Name:        "search_cached_assets",
 			Description: "Search locally mirrored and content-addressed cached media assets by prompt text, modality, or model.",
+			Annotations: toolAnnotations{
+				Title:           "Search Cached Assets",
+				ReadOnlyHint:    true,
+				DestructiveHint: false,
+				IdempotentHint:  true,
+				OpenWorldHint:   false,
+			},
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -247,6 +298,13 @@ func (s *Server) toolDefinitions() []toolDefinition {
 		{
 			Name:        "submit_media_batch",
 			Description: "Submit a bounded-concurrency media batch from either an items array or a shot-manifest.json v1.0 object, enforcing a REQUIRED hard per-batch max_cost_usd breaker and producing a resolved shot-manifest.json pointing to /assets/... URIs.",
+			Annotations: toolAnnotations{
+				Title:           "Submit Media Batch",
+				ReadOnlyHint:    false,
+				DestructiveHint: false,
+				IdempotentHint:  false,
+				OpenWorldHint:   true,
+			},
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -268,6 +326,13 @@ func (s *Server) toolDefinitions() []toolDefinition {
 		{
 			Name:        "get_batch_status",
 			Description: "Inspect batch execution counters (completed/failed/cached/saved_usd), per-item statuses, and optional resolved shot-manifest.json pointing to mirrored /assets/... URIs.",
+			Annotations: toolAnnotations{
+				Title:           "Get Batch Status",
+				ReadOnlyHint:    true,
+				DestructiveHint: false,
+				IdempotentHint:  true,
+				OpenWorldHint:   false,
+			},
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -280,6 +345,13 @@ func (s *Server) toolDefinitions() []toolDefinition {
 		{
 			Name:        "list_provider_telemetry",
 			Description: "List per-provider runtime telemetry: request count, success rate %, P50/P95 latency (ms), USD spend, cache savings, and fallback recoveries.",
+			Annotations: toolAnnotations{
+				Title:           "List Provider Telemetry",
+				ReadOnlyHint:    true,
+				DestructiveHint: false,
+				IdempotentHint:  true,
+				OpenWorldHint:   false,
+			},
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -290,6 +362,13 @@ func (s *Server) toolDefinitions() []toolDefinition {
 		{
 			Name:        "list_vault_assets",
 			Description: "List content-addressed assets in the MuxGate Asset Vault (both uploaded asset_<sha256> reference assets and generated mirrored media) with SHA-256 hashes, sizes, and local URLs.",
+			Annotations: toolAnnotations{
+				Title:           "List Vault Assets",
+				ReadOnlyHint:    true,
+				DestructiveHint: false,
+				IdempotentHint:  true,
+				OpenWorldHint:   false,
+			},
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{

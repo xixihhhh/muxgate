@@ -1,0 +1,20 @@
+{
+  "name": "muxgate",
+  "version": "0.7.3",
+  "description": "Single-binary Go async multimodal AI media gateway with 47-model catalog, SHA-256 deduplication cache, project budget caps, Asset Vault, shot-manifest.json batch engine, and 10 guarded stdio MCP tools.",
+  "icon": "./.claude-plugin/icon.png",
+  "author": {
+    "name": "xixihhhh",
+    "url": "https://github.com/xixihhhh"
+  },
+  "homepage": "https://github.com/xixihhhh/muxgate",
+  "repository": "https://github.com/xixihhhh/muxgate",
+  "license": "MIT",
+  "skills": ["./skills/muxgate"],
+  "mcpServers": {
+    "muxgate": {
+      "command": "muxgate",
+      "args": ["mcp", "--mode", "dry-run", "--data-dir", ".muxgate-mcp"]
+    }
+  }
+}

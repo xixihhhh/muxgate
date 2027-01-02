@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: MuxGate Async Multimodal Media Gateway API
-  version: 0.7.2
+  version: 0.7.3
   summary: Single-binary async AI video, image & audio gateway with drop-in OpenAI-compatible /v1/images/generations proxy, SHA-256 cache, batch matrix engine, HMAC webhooks, multi-project quotas, Asset Vault, and live SSE.
   description: |
     MuxGate is a pure-Go (`CGO_ENABLED=0`) async multimodal media gateway for AI video
@@ -51,7 +51,7 @@ paths:
                 type: object
                 properties:
                   status: { type: string, examples: ["ok"] }
-                  version: { type: string, examples: ["0.7.2"] }
+                  version: { type: string, examples: ["0.7.3"] }
                   mode: { type: string, enum: [live, vcr, dry-run] }
                   cache_enabled: { type: boolean }
                   active_jobs: { type: integer }

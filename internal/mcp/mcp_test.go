@@ -72,19 +72,39 @@ func TestMCPStdioJSONRPCIntegration(t *testing.T) {
 		t.Fatalf("expected 13 JSON-RPC responses, got %d:\n%s", len(lines), out.String())
 	}
 
-	// Verify tools/list exposes all 10 guarded MCP tools
-	var listResp struct {
+	// Verify tools/list exposes all 10 guarded MCP tools with full MCP 2026 annotations
+	var rawListResp struct {
 		Result struct {
-			Tools []toolDefinition `json:"tools"`
+			Tools []struct {
+				Name        string         `json:"name"`
+				Annotations map[string]any `json:"annotations"`
+			} `json:"tools"`
 		} `json:"result"`
 	}
-	_ = json.Unmarshal([]byte(lines[1]), &listResp)
-	if len(listResp.Result.Tools) != 10 {
-		t.Fatalf("expected 10 MCP tools, got %d", len(listResp.Result.Tools))
+	if err := json.Unmarshal([]byte(lines[1]), &rawListResp); err != nil {
+		t.Fatalf("unmarshal tools/list response: %v", err)
+	}
+	if len(rawListResp.Result.Tools) != 10 {
+		t.Fatalf("expected 10 MCP tools, got %d", len(rawListResp.Result.Tools))
 	}
 	toolSet := map[string]bool{}
-	for _, td := range listResp.Result.Tools {
+	for _, td := range rawListResp.Result.Tools {
 		toolSet[td.Name] = true
+		if td.Annotations == nil {
+			t.Fatalf("tool %q missing annotations", td.Name)
+		}
+		if title, ok := td.Annotations["title"].(string); !ok || strings.TrimSpace(title) == "" {
+			t.Fatalf("tool %q missing non-empty annotations.title: %+v", td.Name, td.Annotations)
+		}
+		for _, hint := range []string{"readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"} {
+			v, exists := td.Annotations[hint]
+			if !exists {
+				t.Fatalf("tool %q missing annotations.%s", td.Name, hint)
+			}
+			if _, isBool := v.(bool); !isBool {
+				t.Fatalf("tool %q annotations.%s must be bool, got %T (%v)", td.Name, hint, v, v)
+			}
+		}
 	}
 	for _, required := range []string{
 		"estimate_media_cost", "list_media_models", "generate_media", "get_media_job",

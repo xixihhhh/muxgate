@@ -3,10 +3,10 @@
   "name": "io.github.xixihhhh/muxgate",
   "title": "MuxGate",
   "description": "Estimate and run media jobs with project budgets, idempotency and a local asset vault.",
-  "version": "0.7.2",
+  "version": "0.7.3",
   "repository": {
     "source": "github",
     "url": "https://github.com/xixihhhh/muxgate"
   },
-  "websiteUrl": "https://github.com/xixihhhh/muxgate/blob/v0.7.2/README.md#built-in-native-mcp-server"
+  "websiteUrl": "https://github.com/xixihhhh/muxgate/blob/v0.7.3/README.md#built-in-native-mcp-server"
 }

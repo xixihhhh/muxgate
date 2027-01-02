@@ -643,7 +643,7 @@
           <circle cx="19.5" cy="12" r="2.5" fill="#F97316"/>
         </svg>
         <span>muxgate</span>
-        <span id="version-badge" class="brand-ver">0.7.2</span>
+        <span id="version-badge" class="brand-ver">0.7.3</span>
       </div>
       <span class="v-sep"></span>
       <span class="mode-led"><span id="mode-dot" class="led led-off"></span><span id="mode-text">—</span></span>
@@ -1453,7 +1453,7 @@ async function refreshAll() {
     if (![budget.daily_spent_usd, budget.reserved_usd, budget.daily_limit_usd, budget.daily_remaining_usd].every(Number.isFinite)) throw new Error('Budget unavailable');
     if (!session.changing) showIntake(caps.frozen);
     gatewayMode = health.mode;
-    document.getElementById('version-badge').textContent = health.version || '0.7.2';
+    document.getElementById('version-badge').textContent = health.version || '0.7.3';
     document.getElementById('mode-text').textContent = gatewayMode.toUpperCase();
     document.getElementById('mode-dot').className = 'led ' + (gatewayMode === 'live' ? 'led-emerald' : 'led-signal');
 

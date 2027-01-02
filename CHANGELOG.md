@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.7.3] - 2027-01-02
+
+- **Full MCP 2026 Tool Annotations (10/10 tools)**: Added `annotations` (`title`, `readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) to every tool in `internal/mcp/mcp.go` (without `omitempty` on boolean hints so all 4 hints serialize explicitly) and enforced raw-JSON boolean-hint assertions in `internal/mcp/mcp_test.go`.
+- **Official Plugin Directory Manifest & Brand Icon**: Added `.claude-plugin/plugin.json` and a bespoke 512×512 PNG brand icon (`.claude-plugin/icon.png`), passing `claude plugin validate --strict .` with 0 `ICON_MISSING`.
+
 ## [0.7.2] - 2027-01-02
 
 - Add Lightricks **LTX-2.5** models to `internal/catalog/pricing.yaml` and `configs/providers.yaml` (catalog version `2027-01-02`, total **47 built-in models**): `ltx-2.5-fast` (`provider: fal`, `fal-ai/ltx-2.5/text-to-video/fast`, max 20s, 1440p, native audio, `$0.04/s` overridable reference rate), `ltx-2.5-pro` (`provider: fal`, `fal-ai/ltx-2.5/text-to-video/pro`, max 10s, 1080p DFR, native audio, `$0.06/s` overridable reference rate), and local `$0.00` `comfyui/ltx-2.5` (`max 20s`, native audio).

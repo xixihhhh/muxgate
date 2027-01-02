@@ -18,7 +18,7 @@
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "MuxGate",
-  "softwareVersion": "0.7.2",
+  "softwareVersion": "0.7.3",
   "applicationCategory": "DeveloperApplication",
   "operatingSystem": "macOS, Linux, Windows",
   "offers": {
@@ -502,7 +502,7 @@
           <a id="sandbox-cta" class="btn btn-solid sandbox-link" href="budget-sandbox.html" data-zh="体验 15 秒预算与比价沙盘">Try the 15s budget sandbox</a>
           <a class="btn" href="#quickstart" data-zh="快速开始">Quick start</a>
           <a class="btn" href="#calculator" data-zh="省钱计算器">Savings Calculator</a>
-          <a class="btn" href="https://github.com/xixihhhh/muxgate/releases/latest" data-zh="发布版本 v0.7.2">Releases v0.7.2</a>
+          <a class="btn" href="https://github.com/xixihhhh/muxgate/releases/latest" data-zh="发布版本 v0.7.3">Releases v0.7.3</a>
         </div>
         <div class="cmd-bar">
           <code><span class="prompt-sym">$</span>brew install xixihhhh/tap/muxgate &amp;&amp; muxgate serve --mode dry-run</code>
@@ -512,7 +512,7 @@
       </div>
 
       <aside class="hero-spec">
-        <div class="spec-hdr"><span data-zh="硬件规格">Hardware Spec</span><span>v0.7.2</span></div>
+        <div class="spec-hdr"><span data-zh="硬件规格">Hardware Spec</span><span>v0.7.3</span></div>
         <div class="spec-list">
           <div class="spec-row"><span class="spec-k" data-zh="静态二进制">Static Binary</span><span class="spec-v">CGO=0</span></div>
           <div class="spec-row"><span class="spec-k" data-zh="定价目录">Model Catalog</span><span class="spec-v">2027-01-02 (47)</span></div>
@@ -697,7 +697,7 @@ brew install xixihhhh/tap/muxgate
 scoop bucket add xixihhhh https://github.com/xixihhhh/scoop-bucket &amp;&amp; scoop install xixihhhh/muxgate
 
 # Or Go install (Go 1.24+) &amp; inspect 2027-01-02 catalog (47 models incl. LTX-2.5 &amp; HappyWan 45s)
-go install github.com/xixihhhh/muxgate/cmd/muxgate@v0.7.2
+go install github.com/xixihhhh/muxgate/cmd/muxgate@v0.7.3
 muxgate catalog
 muxgate estimate --model happywan --duration 45 --resolution 1080p --audio --compare
 muxgate estimate --model sora-2
@@ -789,7 +789,7 @@ const batch = await mg.submitManifestBatch({ manifest, model: "seedance-2.6", co
   </section>
 
   <footer>
-    <span>MIT LICENSE · MUXGATE v0.7.2 · CATALOG 2027-01-02 (47 MODELS) · BUILT IN GO · OPENAPI 3.1</span>
+    <span>MIT LICENSE · MUXGATE v0.7.3 · CATALOG 2027-01-02 (47 MODELS) · BUILT IN GO · OPENAPI 3.1</span>
     <span><a href="https://github.com/xixihhhh/muxgate">github.com/xixihhhh/muxgate</a> · <a href="./openapi.yaml">openapi.yaml</a> · <a href="https://github.com/xixihhhh">xixihhhh</a></span>
   </footer>
 </div>
